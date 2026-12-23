@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import PizzaImage from "../components/PizzaImage";
 
 type Pizza = {
   _id: string;
@@ -40,9 +41,7 @@ async function MenuList({ searchParams }: MenuProps) {
       .toLowerCase()
       .includes(search.trim().toLowerCase());
 
-    const matchesCategory = !category || pizza.category === category;
-
-    return matchesSearch && matchesCategory;
+    return matchesSearch && (!category || pizza.category === category);
   });
 
   return (
@@ -64,21 +63,12 @@ async function MenuList({ searchParams }: MenuProps) {
           Search
         </button>
 
-        {category && (
-          <Link
-            href="/menu"
-            className="rounded-lg border border-red-700 px-5 py-2 text-red-700"
-          >
-            Clear Category
-          </Link>
-        )}
+        <Link href="/menu" className="rounded-lg border px-5 py-2">
+          Clear
+        </Link>
       </form>
 
-      {category && (
-        <p className="mb-4 font-semibold text-red-800">
-          Category: {category}
-        </p>
-      )}
+      {category && <p className="mb-4">Category: {category}</p>}
 
       {filtered.length === 0 && <p>No pizzas found.</p>}
 
@@ -86,28 +76,21 @@ async function MenuList({ searchParams }: MenuProps) {
         {filtered.map((pizza) => (
           <article
             key={pizza._id}
-            className="flex flex-col rounded-xl border border-orange-200 bg-white p-6"
+            className="flex flex-col rounded-2xl border border-orange-200 bg-white p-5 shadow-sm"
           >
-            <div
-              aria-hidden="true"
-              className="mb-4 flex h-40 items-center justify-center rounded-xl bg-orange-100 text-6xl"
-            >
-              🍕
-            </div>
+            <PizzaImage name={pizza.itemName} />
 
-            <p className="text-sm text-orange-700">
+            <p className="mt-4 text-sm text-orange-700">
               {pizza.category}
             </p>
 
-            <h2 className="mt-2 text-xl font-bold">
+            <h2 className="mt-2 text-xl font-bold text-red-900">
               {pizza.itemName}
             </h2>
 
-            <p className="mt-2 text-stone-600">
-              {pizza.location}
-            </p>
+            <p className="mt-2 text-stone-600">{pizza.location}</p>
 
-            <p className="mt-4 font-semibold text-red-700">
+            <p className="mt-4 font-bold text-red-700">
               ${pizza.price}
             </p>
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import PizzaImage from "../../components/PizzaImage";
 
 type Pizza = {
   _id: string;
@@ -17,7 +18,6 @@ type PageProps = {
 
 async function PizzaDetails({ params }: PageProps) {
   const { id } = await params;
-
   let response: Response;
 
   try {
@@ -40,15 +40,10 @@ async function PizzaDetails({ params }: PageProps) {
   const pizza: Pizza = await response.json();
 
   return (
-    <article className="grid gap-8 rounded-3xl bg-white p-6 shadow-sm md:grid-cols-2 md:p-10">
-      <div
-        aria-hidden="true"
-        className="flex min-h-64 items-center justify-center rounded-2xl bg-orange-100 text-[120px] md:min-h-96"
-      >
-        🍕
-      </div>
+    <article className="grid items-center gap-8 rounded-3xl bg-white p-6 shadow-sm md:grid-cols-2 md:p-10">
+      <PizzaImage name={pizza.itemName} />
 
-      <div className="flex flex-col justify-center">
+      <div>
         <p className="font-semibold text-orange-700">
           {pizza.category}
         </p>
@@ -73,7 +68,7 @@ async function PizzaDetails({ params }: PageProps) {
 
         <Link
           href="/menu"
-          className="mt-8 w-fit rounded-full bg-red-700 px-6 py-3 font-bold text-white hover:bg-red-800"
+          className="mt-8 inline-block rounded-full bg-red-700 px-6 py-3 font-bold text-white"
         >
           Back to Menu
         </Link>
