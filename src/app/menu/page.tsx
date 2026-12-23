@@ -14,11 +14,18 @@ type MenuProps = {
   searchParams: Promise<{
     search?: string;
     category?: string;
+    location?: string;
+    sort?: string;
   }>;
 };
 
 async function MenuList({ searchParams }: MenuProps) {
-  const { search = "", category = "" } = await searchParams;
+  const {
+    search = "",
+    category = "",
+    location = "",
+    sort = "",
+  } = await searchParams;
 
   let pizzas: Pizza[];
 
@@ -36,31 +43,79 @@ async function MenuList({ searchParams }: MenuProps) {
     return <p>Could not connect to the menu server.</p>;
   }
 
+  const categories = [...new Set(pizzas.map((p) => p.category))];
+  const locations = [...new Set(pizzas.map((p) => p.location))];
+
   const filtered = pizzas.filter((pizza) => {
     const matchesSearch = pizza.itemName
       .toLowerCase()
       .includes(search.trim().toLowerCase());
 
-    return matchesSearch && (!category || pizza.category === category);
+    return (
+      matchesSearch &&
+      (!category || pizza.category === category) &&
+      (!location || pizza.location === location)
+    );
   });
+
+  if (sort === "asc") {
+    filtered.sort((a, b) => a.price - b.price);
+  } else if (sort === "desc") {
+    filtered.sort((a, b) => b.price - a.price);
+  }
 
   return (
     <>
-      <form className="mb-8 flex flex-wrap gap-3">
+      <form className="mb-8 flex flex-wrap gap-3 rounded-2xl bg-white p-5">
         <input
           name="search"
           defaultValue={search}
           placeholder="Search pizza..."
           aria-label="Search pizza"
-          className="rounded-lg border bg-white px-4 py-2"
+          className="rounded-lg border px-4 py-2"
         />
 
-        {category && (
-          <input type="hidden" name="category" value={category} />
-        )}
+        <select
+          name="category"
+          defaultValue={category}
+          aria-label="Category"
+          className="rounded-lg border px-4 py-2"
+        >
+          <option value="">All Categories</option>
+          {categories.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
 
-        <button className="rounded-lg bg-red-700 px-5 py-2 text-white">
-          Search
+        <select
+          name="location"
+          defaultValue={location}
+          aria-label="Location"
+          className="rounded-lg border px-4 py-2"
+        >
+          <option value="">All Locations</option>
+          {locations.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          name="sort"
+          defaultValue={sort}
+          aria-label="Sort by price"
+          className="rounded-lg border px-4 py-2"
+        >
+          <option value="">Default Sort</option>
+          <option value="asc">Price: Low to High</option>
+          <option value="desc">Price: High to Low</option>
+        </select>
+
+        <button className="rounded-lg bg-red-700 px-5 py-2 font-bold text-white">
+          Apply Filters
         </button>
 
         <Link href="/menu" className="rounded-lg border px-5 py-2">
@@ -68,7 +123,9 @@ async function MenuList({ searchParams }: MenuProps) {
         </Link>
       </form>
 
-      {category && <p className="mb-4">Category: {category}</p>}
+      <p className="mb-5 text-stone-600">
+        {filtered.length} pizzas found
+      </p>
 
       {filtered.length === 0 && <p>No pizzas found.</p>}
 
@@ -96,7 +153,7 @@ async function MenuList({ searchParams }: MenuProps) {
 
             <Link
               href={`/menu/${pizza._id}`}
-              className="mt-5 rounded-full bg-red-700 px-5 py-3 text-center font-bold text-white hover:bg-red-800"
+              className="mt-5 rounded-full bg-red-700 px-5 py-3 text-center font-bold text-white"
             >
               View Details
             </Link>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import PizzaImage from "../../components/PizzaImage";
+import OrderForm from "@/app/components/orderForm";
 
 type Pizza = {
   _id: string;
@@ -40,40 +41,44 @@ async function PizzaDetails({ params }: PageProps) {
   const pizza: Pizza = await response.json();
 
   return (
-    <article className="grid items-center gap-8 rounded-3xl bg-white p-6 shadow-sm md:grid-cols-2 md:p-10">
-      <PizzaImage name={pizza.itemName} />
+    <>
+      <article className="grid items-center gap-8 rounded-3xl bg-white p-6 shadow-sm md:grid-cols-2 md:p-10">
+        <PizzaImage name={pizza.itemName} />
 
-      <div>
-        <p className="font-semibold text-orange-700">
-          {pizza.category}
-        </p>
-
-        <h1 className="mt-3 text-4xl font-black text-red-900">
-          {pizza.itemName}
-        </h1>
-
-        <p className="mt-4 text-stone-600">
-          Location: {pizza.location}
-        </p>
-
-        {pizza.description && (
-          <p className="mt-4 leading-7 text-stone-700">
-            {pizza.description}
+        <div>
+          <p className="font-semibold text-orange-700">
+            {pizza.category}
           </p>
-        )}
 
-        <p className="mt-6 text-3xl font-bold text-red-700">
-          ${pizza.price}
-        </p>
+          <h1 className="mt-3 text-4xl font-black text-red-900">
+            {pizza.itemName}
+          </h1>
 
-        <Link
-          href="/menu"
-          className="mt-8 inline-block rounded-full bg-red-700 px-6 py-3 font-bold text-white"
-        >
-          Back to Menu
-        </Link>
-      </div>
-    </article>
+          <p className="mt-4 text-stone-600">
+            Location: {pizza.location}
+          </p>
+
+          {pizza.description && (
+            <p className="mt-4 leading-7 text-stone-700">
+              {pizza.description}
+            </p>
+          )}
+
+          <p className="mt-6 text-3xl font-bold text-red-700">
+            ${pizza.price}
+          </p>
+
+          <Link
+            href="/menu"
+            className="mt-8 inline-block rounded-full bg-red-700 px-6 py-3 font-bold text-white"
+          >
+            Back to Menu
+          </Link>
+        </div>
+      </article>
+
+      <OrderForm />
+    </>
   );
 }
 
