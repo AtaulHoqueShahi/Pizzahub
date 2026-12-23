@@ -1,54 +1,91 @@
+import Link from "next/link";
 import { Suspense } from "react";
-
-type Pizza = {
-  _id: string;
-  itemName: string;
-  category: string;
-  price: number;
-  location: string;
-};
-
-async function PizzaMenu() {
-  const response = await fetch("http://localhost:5000/api/menu", {
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    return <p>Menu loading failed.</p>;
-  }
-
-  const pizzas: Pizza[] = await response.json();
-
-  return (
-    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {pizzas.map((pizza) => (
-        <article
-          key={pizza._id}
-          className="rounded-xl border border-orange-200 bg-white p-6"
-        >
-          <p className="text-sm text-orange-700">{pizza.category}</p>
-          <h2 className="mt-2 text-xl font-bold text-stone-900">
-            {pizza.itemName}
-          </h2>
-          <p className="mt-2 text-stone-600">{pizza.location}</p>
-          <p className="mt-4 font-semibold text-red-700">
-            ${pizza.price}
-          </p>
-        </article>
-      ))}
-    </div>
-  );
-}
+import FeaturedMenu from "./components/FeaturedMenu";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-orange-50 p-8">
-      <h1 className="mb-6 text-4xl font-bold text-red-800">
-        PizzaHub Menu
-      </h1>
-      <Suspense fallback={<p>Loading pizzas...</p>}>
-        <PizzaMenu />
-      </Suspense>
+    <main>
+      {/* Hero Section */}
+      <section className="bg-[#fff0d8]">
+        <div className="mx-auto grid max-w-6xl items-center gap-8 px-6 py-16 md:grid-cols-2 md:py-24">
+          <div>
+            <p className="mb-4 text-sm font-bold uppercase tracking-widest text-red-700">
+              Fresh from local kitchens
+            </p>
+
+            <h1 className="text-5xl font-black leading-tight text-red-900 md:text-7xl">
+              Your next favorite pizza awaits.
+            </h1>
+
+            <p className="mt-5 max-w-lg text-lg leading-8 text-stone-700">
+              Explore pizza menus from local restaurants and find
+              something delicious for every craving.
+            </p>
+
+            <Link
+              href="/menu"
+              className="mt-8 inline-block rounded-full bg-red-700 px-7 py-3 font-bold text-white hover:bg-red-800"
+            >
+              Explore Pizza Menu →
+            </Link>
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="flex min-h-56 items-center justify-center rounded-[3rem] bg-orange-200 text-[140px] md:min-h-96 md:text-[240px]"
+          >
+            🍕
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Menu Section */}
+      <section className="mx-auto max-w-6xl px-6 py-14">
+        <h2 className="mb-6 text-3xl font-black text-red-900">
+          Featured Pizzas
+        </h2>
+
+        <Suspense fallback={<p>Loading pizzas...</p>}>
+          <FeaturedMenu />
+        </Suspense>
+      </section>
+
+      {/* Why Choose PizzaHub */}
+      <section className="mx-auto max-w-6xl px-6 py-14">
+        <h2 className="text-3xl font-black text-red-900">
+          Why Choose PizzaHub?
+        </h2>
+
+        <div className="mt-6 grid gap-5 md:grid-cols-3">
+          {[
+            [
+              "Local Restaurants",
+              "Discover pizza menus near you.",
+            ],
+            [
+              "Easy Browsing",
+              "Explore categories and search for pizzas.",
+            ],
+            [
+              "Clear Pricing",
+              "See menu prices before choosing.",
+            ],
+          ].map(([title, description]) => (
+            <article
+              key={title}
+              className="rounded-2xl border border-orange-200 bg-white p-6"
+            >
+              <h3 className="text-xl font-bold text-red-800">
+                {title}
+              </h3>
+
+              <p className="mt-2 text-stone-600">
+                {description}
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
     </main>
   );
 }
