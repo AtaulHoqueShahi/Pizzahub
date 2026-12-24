@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ThemeToggle from "./ThemeToggle";
 
 const links = [
   { label: "Home", href: "/" },
@@ -10,10 +11,10 @@ const links = [
 
 export default function Navbar() {
   return (
-    <header className="sticky top-0 z-20 border-b border-orange-100 bg-[#fffdf9]/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-orange-100 bg-[#fffdf9]">
       <nav
         aria-label="Main navigation"
-        className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 md:px-8"
+        className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-8"
       >
         <Link
           href="/"
@@ -22,7 +23,7 @@ export default function Navbar() {
           PizzaHub
         </Link>
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           {links.map((link) => (
             <Link
               key={link.href}
@@ -32,6 +33,8 @@ export default function Navbar() {
               {link.label}
             </Link>
           ))}
+
+          <ThemeToggle />
         </div>
       </nav>
     </header>

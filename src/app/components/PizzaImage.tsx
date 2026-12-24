@@ -1,4 +1,6 @@
-const images: Record<string, string> = {
+import Image from "next/image";
+
+const pizzaImages: Record<string, string> = {
   "Margherita Pizza": "/images/margherita.jpg",
   "Pepperoni Pizza": "/images/pepperoni.jpg",
   "Garden Veggie Pizza": "/images/veggie.jpg",
@@ -8,16 +10,16 @@ const images: Record<string, string> = {
 };
 
 export default function PizzaImage({ name }: { name: string }) {
-  const imagePath = images[name] || "/images/margherita.jpg";
+  const imagePath =
+    pizzaImages[name] || "/images/margherita.jpg";
 
   return (
-    <div
-      role="img"
-      aria-label={name}
-      className="h-52 w-full rounded-xl bg-cover bg-center md:h-64"
-      style={{
-        backgroundImage: `url("${imagePath}")`,
-      }}
+    <Image
+      src={imagePath}
+      alt={name}
+      width={900}
+      height={600}
+      className="h-52 w-full rounded-xl object-cover md:h-64"
     />
   );
 }

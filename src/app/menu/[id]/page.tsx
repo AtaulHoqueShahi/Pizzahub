@@ -10,6 +10,7 @@ type Pizza = {
   price: number;
   location: string;
   description?: string;
+  ingredients?: string[];
 };
 
 type PageProps = {
@@ -18,7 +19,6 @@ type PageProps = {
 
 async function PizzaDetails({ params }: PageProps) {
   const { id } = await params;
-
   let response: Response;
 
   try {
@@ -27,11 +27,7 @@ async function PizzaDetails({ params }: PageProps) {
       { cache: "no-store" }
     );
   } catch {
-    return (
-      <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
-        Menu server-এর সঙ্গে যোগাযোগ করা যায়নি।
-      </p>
-    );
+    return <p>Could not connect to the menu server.</p>;
   }
 
   if (response.status === 400 || response.status === 404) {
@@ -39,25 +35,21 @@ async function PizzaDetails({ params }: PageProps) {
   }
 
   if (!response.ok) {
-    return (
-      <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
-        Pizza details লোড করা যায়নি।
-      </p>
-    );
+    return <p>Could not load pizza details.</p>;
   }
 
   const pizza: Pizza = await response.json();
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-      <div className="overflow-hidden rounded-3xl border border-orange-100 bg-white p-3 shadow-sm">
+    <article className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="overflow-hidden rounded-3xl bg-white p-3 shadow-sm">
         <PizzaImage name={pizza.itemName} />
       </div>
 
-      <section className="flex flex-col justify-center rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-9">
+      <section className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-9">
         <Link
           href="/menu"
-          className="w-fit text-sm font-bold text-red-800 underline underline-offset-4"
+          className="text-sm font-bold text-red-800 underline"
         >
           ← Back to menu
         </Link>
@@ -66,21 +58,20 @@ async function PizzaDetails({ params }: PageProps) {
           {pizza.category}
         </p>
 
-        <h1 className="mt-3 text-4xl font-black tracking-tight text-red-950 md:text-5xl">
+        <h1 className="mt-3 text-4xl font-black text-red-950">
           {pizza.itemName}
         </h1>
 
-        <p className="mt-5 leading-7 text-stone-600">
-          {pizza.description ||
-            "Freshly prepared by a local restaurant. Check the menu for more options."}
-        </p>
+        {pizza.description && (
+          <p className="mt-5 leading-7 text-stone-600">
+            {pizza.description}
+          </p>
+        )}
 
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-y border-orange-100 py-5">
+        <div className="mt-6 flex items-center justify-between border-y border-orange-100 py-5">
           <div>
-            <p className="text-sm text-stone-500">Restaurant location</p>
-            <p className="mt-1 font-semibold text-stone-800">
-              {pizza.location}
-            </p>
+            <p className="text-sm text-stone-500">Location</p>
+            <p className="font-semibold">{pizza.location}</p>
           </div>
 
           <p className="text-3xl font-black text-red-800">
@@ -88,39 +79,35 @@ async function PizzaDetails({ params }: PageProps) {
           </p>
         </div>
 
-        <div className="mt-6 rounded-2xl bg-[#fff4e5] p-5">
-          <p className="font-bold text-red-950">Ordering information</p>
-          <p className="mt-2 text-sm leading-6 text-stone-700">
-            Online ordering is not available yet. Browse the menu to
-            explore more items.
-          </p>
-        </div>
+        {!!pizza.ingredients?.length && (
+          <div className="mt-6">
+            <h2 className="text-xl font-bold text-red-950">
+              Ingredients
+            </h2>
 
-        <Link
-          href="/menu"
-          className="mt-6 inline-flex justify-center rounded-full bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900"
-        >
-          Continue browsing
-        </Link>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {pizza.ingredients.map((ingredient) => (
+                <li
+                  key={ingredient}
+                  className="rounded-full bg-orange-100 px-4 py-2 text-sm font-medium text-red-900"
+                >
+                  {ingredient}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
-    </div>
+    </article>
   );
 }
 
 export default function DetailsPage(props: PageProps) {
   return (
-    <main className="min-h-screen bg-[#faf7f2]">
-      <div className="mx-auto max-w-7xl px-6 py-10 md:py-14">
-        <Suspense
-          fallback={
-            <p className="rounded-2xl bg-white p-6 text-stone-600">
-              Loading pizza details...
-            </p>
-          }
-        >
-          <PizzaDetails {...props} />
-        </Suspense>
-      </div>
+    <main className="mx-auto min-h-screen max-w-7xl px-6 py-12">
+      <Suspense fallback={<p>Loading pizza details...</p>}>
+        <PizzaDetails {...props} />
+      </Suspense>
     </main>
   );
 }
