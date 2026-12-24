@@ -1,6 +1,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import API_URL from "../../lib/api";
 
 type Pizza = {
   _id: string;
@@ -23,7 +24,7 @@ export default async function FeaturedMenu() {
   let pizzas: Pizza[];
 
   try {
-    const response = await fetch("http://localhost:5000/api/menu", {
+    const response = await fetch(`${API_URL}/api/menu`, {
       cache: "no-store",
     });
 
@@ -93,7 +94,7 @@ export default async function FeaturedMenu() {
         href="/menu"
         className="mt-6 inline-block font-bold text-red-700 underline"
       >
-        Browse all pizzas →
+        Browse all pizzas
       </Link>
     </div>
   );

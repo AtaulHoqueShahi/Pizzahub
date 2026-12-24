@@ -1,7 +1,9 @@
+
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import PizzaImage from "../../components/PizzaImage";
+import API_URL from "../../../lib/api";
 
 type Pizza = {
   _id: string;
@@ -23,7 +25,7 @@ async function PizzaDetails({ params }: PageProps) {
 
   try {
     response = await fetch(
-      `http://localhost:5000/api/menu/${encodeURIComponent(id)}`,
+      `${API_URL}/api/menu/${encodeURIComponent(id)}`,
       { cache: "no-store" }
     );
   } catch {

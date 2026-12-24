@@ -1,6 +1,8 @@
+
 import Link from "next/link";
 import { Suspense } from "react";
 import PizzaImage from "../components/PizzaImage";
+import API_URL from "../../lib/api";
 
 type Pizza = {
   _id: string;
@@ -34,14 +36,14 @@ async function MenuList({ searchParams }: MenuProps) {
 
   try {
     const response = await fetch(
-      `http://localhost:5000/api/menu?${params.toString()}`,
+      `${API_URL}/api/menu?${params.toString()}`,
       { cache: "no-store" }
     );
 
     if (!response.ok) {
       return (
         <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
-          Menu load করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করো।
+          Could not load the menu. Please try again later.
         </p>
       );
     }
@@ -50,7 +52,7 @@ async function MenuList({ searchParams }: MenuProps) {
   } catch {
     return (
       <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
-        Server-এর সঙ্গে যোগাযোগ করা যায়নি।
+        Could not connect to the menu server.
       </p>
     );
   }
