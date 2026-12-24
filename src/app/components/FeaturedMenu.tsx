@@ -51,7 +51,7 @@ export default async function FeaturedMenu() {
           return (
             <article
               key={pizza._id}
-              className="flex flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-sm"
+              className="flex flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
             >
               <Image
                 src={imagePath}
@@ -80,7 +80,7 @@ export default async function FeaturedMenu() {
 
                 <Link
                   href={`/menu/${pizza._id}`}
-                  className="mt-5 rounded-full bg-red-700 px-5 py-3 text-center font-bold text-white hover:bg-red-800"
+                  className="mt-5 rounded-full bg-red-700 px-5 py-3 text-center font-bold text-white transition hover:bg-red-800"
                 >
                   View Details
                 </Link>
@@ -90,12 +90,18 @@ export default async function FeaturedMenu() {
         })}
       </div>
 
-      <Link
-        href="/menu"
-        className="mt-6 inline-block font-bold text-red-700 underline"
-      >
-        Browse all pizzas
-      </Link>
+      {/* View More Button */}
+      <div className="mt-10 flex justify-center">
+        <Link
+          href="/menu"
+          className="rounded-full bg-red-700 px-10 py-4 font-bold text-white shadow-md transition-all duration-300 hover:-translate-y-1 hover:bg-red-800 hover:shadow-lg"
+        >
+          View More
+          <span className="ml-2" aria-hidden="true">
+            →
+          </span>
+        </Link>
+      </div>
     </div>
   );
 }
