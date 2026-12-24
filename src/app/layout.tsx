@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import Navbar from "./components/navbar";
+import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 
 export const metadata: Metadata = {
-  title: "PizzaHub",
-  description: "Discover pizza menus and restaurants on PizzaHub.",
+  title: "PizzaHub | Local Pizza Menu",
+  description:
+    "Explore pizza menus from local restaurants with PizzaHub.",
 };
 
 export default function RootLayout({
@@ -15,7 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="bg-[#fff8ed] text-stone-900">
+      <body className="min-h-screen bg-[#faf7f2] text-stone-900 antialiased">
         <Navbar />
         {children}
         <Footer />

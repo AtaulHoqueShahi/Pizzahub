@@ -20,159 +20,189 @@ type MenuProps = {
 };
 
 async function MenuList({ searchParams }: MenuProps) {
-  const {
-    search = "",
-    category = "",
-    location = "",
-    sort = "",
-  } = await searchParams;
+  const { search = "", category = "", location = "", sort = "" } =
+    await searchParams;
+
+  const params = new URLSearchParams();
+
+  if (search) params.set("search", search);
+  if (category) params.set("category", category);
+  if (location) params.set("location", location);
+  if (sort) params.set("sort", sort);
 
   let pizzas: Pizza[];
 
   try {
-    const response = await fetch("http://localhost:5000/api/menu", {
-      cache: "no-store",
-    });
+    const response = await fetch(
+      `http://localhost:5000/api/menu?${params.toString()}`,
+      { cache: "no-store" }
+    );
 
     if (!response.ok) {
-      return <p>Could not load menu.</p>;
+      return (
+        <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
+          Menu load করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করো।
+        </p>
+      );
     }
 
     pizzas = await response.json();
   } catch {
-    return <p>Could not connect to the menu server.</p>;
-  }
-
-  const categories = [...new Set(pizzas.map((p) => p.category))];
-  const locations = [...new Set(pizzas.map((p) => p.location))];
-
-  const filtered = pizzas.filter((pizza) => {
-    const matchesSearch = pizza.itemName
-      .toLowerCase()
-      .includes(search.trim().toLowerCase());
-
     return (
-      matchesSearch &&
-      (!category || pizza.category === category) &&
-      (!location || pizza.location === location)
+      <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
+        Server-এর সঙ্গে যোগাযোগ করা যায়নি।
+      </p>
     );
-  });
-
-  if (sort === "asc") {
-    filtered.sort((a, b) => a.price - b.price);
-  } else if (sort === "desc") {
-    filtered.sort((a, b) => b.price - a.price);
   }
 
   return (
     <>
-      <form className="mb-8 flex flex-wrap gap-3 rounded-2xl bg-white p-5">
+      <form className="mb-8 grid gap-3 rounded-3xl border border-orange-100 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
         <input
           name="search"
           defaultValue={search}
-          placeholder="Search pizza..."
-          aria-label="Search pizza"
-          className="rounded-lg border px-4 py-2"
+          placeholder="Search pizzas"
+          aria-label="Search pizzas"
+          className="rounded-xl border border-stone-200 px-4 py-3 outline-none focus:border-red-700"
         />
 
         <select
           name="category"
           defaultValue={category}
-          aria-label="Category"
-          className="rounded-lg border px-4 py-2"
+          aria-label="Filter by category"
+          className="rounded-xl border border-stone-200 bg-white px-4 py-3"
         >
-          <option value="">All Categories</option>
-          {categories.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
+          <option value="">All categories</option>
+          <option value="Classic Pizzas">Classic Pizzas</option>
+          <option value="Vegetarian Pizzas">Vegetarian Pizzas</option>
+          <option value="Meat Lovers">Meat Lovers</option>
+          <option value="Specialty / Gourmet Pizzas">
+            Specialty / Gourmet Pizzas
+          </option>
+          <option value="Sides & Appetizers">Sides & Appetizers</option>
+          <option value="Beverages & Desserts">
+            Beverages & Desserts
+          </option>
         </select>
 
-        <select
+        <input
           name="location"
           defaultValue={location}
-          aria-label="Location"
-          className="rounded-lg border px-4 py-2"
-        >
-          <option value="">All Locations</option>
-          {locations.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+          placeholder="Location"
+          aria-label="Filter by location"
+          className="rounded-xl border border-stone-200 px-4 py-3 outline-none focus:border-red-700"
+        />
 
         <select
           name="sort"
           defaultValue={sort}
           aria-label="Sort by price"
-          className="rounded-lg border px-4 py-2"
+          className="rounded-xl border border-stone-200 bg-white px-4 py-3"
         >
-          <option value="">Default Sort</option>
-          <option value="asc">Price: Low to High</option>
-          <option value="desc">Price: High to Low</option>
+          <option value="">Recommended</option>
+          <option value="asc">Price: low to high</option>
+          <option value="desc">Price: high to low</option>
         </select>
 
-        <button className="rounded-lg bg-red-700 px-5 py-2 font-bold text-white">
-          Apply Filters
+        <button className="rounded-xl bg-red-800 px-5 py-3 font-bold text-white transition hover:bg-red-900">
+          Apply filters
         </button>
-
-        <Link href="/menu" className="rounded-lg border px-5 py-2">
-          Clear
-        </Link>
       </form>
 
-      <p className="mb-5 text-stone-600">
-        {filtered.length} pizzas found
+      <p className="mb-5 text-sm text-stone-600">
+        Showing {pizzas.length} {pizzas.length === 1 ? "item" : "items"}
       </p>
 
-      {filtered.length === 0 && <p>No pizzas found.</p>}
-
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((pizza) => (
-          <article
-            key={pizza._id}
-            className="flex flex-col rounded-2xl border border-orange-200 bg-white p-5 shadow-sm"
+      {pizzas.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-orange-200 bg-white px-6 py-14 text-center">
+          <h2 className="text-xl font-bold text-red-950">
+            No pizzas found
+          </h2>
+          <p className="mt-2 text-stone-600">
+            Try another search or clear your filters.
+          </p>
+          <Link
+            href="/menu"
+            className="mt-5 inline-block font-bold text-red-800 underline underline-offset-4"
           >
-            <PizzaImage name={pizza.itemName} />
-
-            <p className="mt-4 text-sm text-orange-700">
-              {pizza.category}
-            </p>
-
-            <h2 className="mt-2 text-xl font-bold text-red-900">
-              {pizza.itemName}
-            </h2>
-
-            <p className="mt-2 text-stone-600">{pizza.location}</p>
-
-            <p className="mt-4 font-bold text-red-700">
-              ${pizza.price}
-            </p>
-
-            <Link
-              href={`/menu/${pizza._id}`}
-              className="mt-5 rounded-full bg-red-700 px-5 py-3 text-center font-bold text-white"
+            Clear filters
+          </Link>
+        </div>
+      ) : (
+        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          {pizzas.map((pizza) => (
+            <article
+              key={pizza._id}
+              className="group overflow-hidden rounded-3xl border border-orange-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
             >
-              View Details
-            </Link>
-          </article>
-        ))}
-      </div>
+              <div className="overflow-hidden">
+                <PizzaImage name={pizza.itemName} />
+              </div>
+
+              <div className="p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-orange-700">
+                      {pizza.category}
+                    </p>
+
+                    <h2 className="mt-2 text-xl font-black text-red-950">
+                      {pizza.itemName}
+                    </h2>
+                  </div>
+
+                  <p className="shrink-0 rounded-full bg-[#fff0dc] px-3 py-1.5 font-bold text-red-800">
+                    ${pizza.price}
+                  </p>
+                </div>
+
+                <p className="mt-3 text-sm text-stone-600">
+                  {pizza.location}
+                </p>
+
+                <Link
+                  href={`/menu/${pizza._id}`}
+                  className="mt-5 block rounded-full bg-red-800 px-5 py-3 text-center text-sm font-bold text-white transition hover:bg-red-900"
+                >
+                  View pizza
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
 export default function MenuPage(props: MenuProps) {
   return (
-    <main className="min-h-screen bg-orange-50 px-6 py-12">
-      <div className="mx-auto max-w-6xl">
-        <h1 className="mb-6 text-4xl font-bold text-red-800">
-          Browse Menu
-        </h1>
+    <main className="min-h-screen bg-[#faf7f2]">
+      <section className="border-b border-orange-100 bg-[#fff4e5]">
+        <div className="mx-auto max-w-7xl px-6 py-12 md:py-16">
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-orange-800">
+            Fresh from local kitchens
+          </p>
 
-        <Suspense fallback={<p>Loading menu...</p>}>
+          <h1 className="mt-3 text-4xl font-black tracking-tight text-red-950 md:text-5xl">
+            Explore the pizza menu
+          </h1>
+
+          <p className="mt-4 max-w-2xl leading-7 text-stone-700">
+            Search by name, narrow the menu by category or location,
+            and compare prices.
+          </p>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-7xl px-6 py-10">
+        <Suspense
+          fallback={
+            <p className="rounded-2xl bg-white p-6 text-stone-600">
+              Loading the menu...
+            </p>
+          }
+        >
           <MenuList {...props} />
         </Suspense>
       </div>
