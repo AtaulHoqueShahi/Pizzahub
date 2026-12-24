@@ -1,15 +1,47 @@
+
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ThemeToggle from "./ThemeToggle";
+import { authClient } from "../../lib/auth-client";
 
 const links = [
   { label: "Home", href: "/" },
   { label: "Browse Menu", href: "/menu" },
-  { label: "Customer", href: "/dashboard/customer" },
-  { label: "Vendor", href: "/dashboard/vendor" },
-  { label: "Admin", href: "/dashboard/admin" },
 ];
 
 export default function Navbar() {
+  const router = useRouter();
+
+  const { data: session, isPending } = authClient.useSession();
+
+  const role = (
+    session?.user as { role?: string } | undefined
+  )?.role;
+
+  const dashboard =
+    role === "admin"
+      ? { label: "Admin Dashboard", href: "/dashboard/admin" }
+      : role === "vendor"
+        ? { label: "Vendor Dashboard", href: "/dashboard/vendor" }
+        : { label: "Customer Dashboard", href: "/dashboard/customer" };
+
+  const handleSignOut = async () => {
+    try {
+      await authClient.signOut({
+        fetchOptions: {
+          onSuccess: () => {
+            router.push("/login");
+            router.refresh();
+          },
+        },
+      });
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
+  };
+
   return (
     <header className="sticky top-0 z-20 border-b border-orange-100 bg-[#fffdf9]">
       <nav
@@ -33,6 +65,49 @@ export default function Navbar() {
               {link.label}
             </Link>
           ))}
+
+          {isPending ? (
+            <span className="text-sm text-stone-500">
+              Checking...
+            </span>
+          ) : session?.user ? (
+            <>
+              <span className="text-sm font-semibold text-stone-700">
+                Hi, {session.user.name}
+              </span>
+
+              <Link
+                href={dashboard.href}
+                className="text-sm font-semibold text-red-800 transition hover:text-red-950"
+              >
+                {dashboard.label}
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="rounded-full bg-red-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-red-800"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="text-sm font-semibold text-stone-700 transition hover:text-red-800"
+              >
+                Login
+              </Link>
+
+              <Link
+                href="/register"
+                className="rounded-full bg-red-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-red-800"
+              >
+                Register
+              </Link>
+            </>
+          )}
 
           <ThemeToggle />
         </div>
