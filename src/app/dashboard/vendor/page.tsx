@@ -2,7 +2,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 
 import API_URL from "../../../lib/api";
@@ -20,11 +26,42 @@ type MenuItem = {
   createdAt?: string;
 };
 
+type VendorOrderItem = {
+  menuItemId: string;
+  itemName: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+  vendorStatus?: string | null;
+};
+
+type VendorOrder = {
+  _id: string;
+  orderNumber: string;
+  items: VendorOrderItem[];
+  vendorSubtotal: number;
+  deliveryAddress?: string;
+  contactPhone?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+};
+
 type MenuResponse = {
   success: boolean;
   message?: string;
   total?: number;
   menuItems?: MenuItem[];
+};
+
+type VendorOrdersResponse = {
+  success: boolean;
+  message?: string;
+  orders?: VendorOrder[];
+  pagination?: {
+    totalOrders: number;
+    totalPages: number;
+  };
 };
 
 type MenuForm = {
@@ -45,6 +82,16 @@ const EMPTY_FORM: MenuForm = {
   ingredients: "",
 };
 
+const VENDOR_ITEM_STATUSES = [
+  "pending",
+  "confirmed",
+  "preparing",
+  "ready_for_pickup",
+  "out_for_delivery",
+  "delivered",
+  "cancelled",
+];
+
 const navigation = [
   { label: "Overview", href: "#overview" },
   { label: "My menu items", href: "#menu-items" },
@@ -56,6 +103,21 @@ function formatCurrency(amount: number) {
   return `$${Number(amount || 0).toFixed(2)}`;
 }
 
+function formatDate(value?: string) {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat("en-BD", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
 function formatStatus(status: string) {
   return status.replace(/_/g, " ").replace(/\b\w/g, (char) =>
     char.toUpperCase()
@@ -65,11 +127,26 @@ function formatStatus(status: string) {
 function getStatusClass(status: string) {
   switch (status.toLowerCase()) {
     case "approved":
+    case "delivered":
       return "bg-emerald-100 text-emerald-800";
+
     case "rejected":
+    case "cancelled":
       return "bg-red-100 text-red-800";
+
     case "pending":
       return "bg-amber-100 text-amber-800";
+
+    case "preparing":
+      return "bg-orange-100 text-orange-800";
+
+    case "confirmed":
+    case "ready_for_pickup":
+      return "bg-blue-100 text-blue-800";
+
+    case "out_for_delivery":
+      return "bg-indigo-100 text-indigo-800";
+
     default:
       return "bg-stone-100 text-stone-700";
   }
@@ -94,11 +171,16 @@ export default function VendorDashboard() {
   const router = useRouter();
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [orders, setOrders] = useState<VendorOrder[]>([]);
+
   const [vendorName, setVendorName] = useState("Vendor");
 
   const [loading, setLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [updatingItemKey, setUpdatingItemKey] = useState<string | null>(null);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -107,7 +189,10 @@ export default function VendorDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  // Load the authenticated vendor's own menu
+  // ==========================================
+  // LOAD VENDOR MENU
+  // ==========================================
+
   const loadMenu = useCallback(async () => {
     try {
       const sessionResult = await authClient.getSession();
@@ -146,7 +231,6 @@ export default function VendorDashboard() {
       }
 
       setMenuItems(result.menuItems || []);
-      setError("");
     } catch (err) {
       console.error("Vendor menu error:", err);
 
@@ -160,23 +244,92 @@ export default function VendorDashboard() {
     }
   }, [router]);
 
-  // Schedule initial loading after the effect execution
+  // ==========================================
+  // LOAD VENDOR ORDERS
+  // ==========================================
+
+  const loadOrders = useCallback(async () => {
+    try {
+      const token = await getVendorToken();
+
+      const response = await fetch(
+        `${API_URL}/api/orders/vendor/my`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      const result: VendorOrdersResponse = await response.json();
+
+      if (response.status === 403) {
+        throw new Error("Vendor access required to view orders.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to load vendor orders.");
+      }
+
+      setOrders(result.orders || []);
+    } catch (err) {
+      console.error("Vendor orders error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load vendor orders."
+      );
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, []);
+
+  // ==========================================
+  // INITIAL DATA LOADING
+  // ==========================================
+
   useEffect(() => {
     let active = true;
 
     Promise.resolve().then(() => {
       if (active) {
         void loadMenu();
+        void loadOrders();
       }
     });
 
     return () => {
       active = false;
     };
-  }, [loadMenu]);
+  }, [loadMenu, loadOrders]);
 
-  const statistics = useMemo(
-    () => ({
+  // ==========================================
+  // DASHBOARD STATISTICS
+  // ==========================================
+
+  const statistics = useMemo(() => {
+    const totalOrderItems = orders.reduce(
+      (total, order) => total + order.items.length,
+      0
+    );
+
+    const pendingOrders = orders.filter((order) =>
+      order.items.some((item) => item.vendorStatus === "pending")
+    ).length;
+
+    const completedItems = orders.reduce(
+      (total, order) =>
+        total +
+        order.items.filter(
+          (item) => item.vendorStatus === "delivered"
+        ).length,
+      0
+    );
+
+    return {
       total: menuItems.length,
       approved: menuItems.filter(
         (item) => item.status === "approved"
@@ -187,9 +340,16 @@ export default function VendorDashboard() {
       rejected: menuItems.filter(
         (item) => item.status === "rejected"
       ).length,
-    }),
-    [menuItems]
-  );
+      totalOrders: orders.length,
+      totalOrderItems,
+      pendingOrders,
+      completedItems,
+    };
+  }, [menuItems, orders]);
+
+  // ==========================================
+  // MENU FORM
+  // ==========================================
 
   const updateField = (
     field: keyof MenuForm,
@@ -263,6 +423,7 @@ export default function VendorDashboard() {
       );
 
       resetForm();
+
       await loadMenu();
     } catch (err) {
       console.error("Menu save error:", err);
@@ -349,11 +510,101 @@ export default function VendorDashboard() {
     }
   };
 
+  // ==========================================
+  // UPDATE VENDOR ORDER ITEM STATUS
+  // ==========================================
+
+  const updateVendorOrderStatus = async (
+    order: VendorOrder,
+    item: VendorOrderItem,
+    newStatus: string
+  ) => {
+    if (!VENDOR_ITEM_STATUSES.includes(newStatus)) {
+      return;
+    }
+
+    const itemKey = `${order._id}:${item.menuItemId}`;
+
+    try {
+      setUpdatingItemKey(itemKey);
+      setError("");
+      setNotice("");
+
+      const token = await getVendorToken();
+
+      const response = await fetch(
+        `${API_URL}/api/orders/vendor/${order._id}/items/${item.menuItemId}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            status: newStatus,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 403) {
+        throw new Error("You cannot update another vendor's order.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update order item status."
+        );
+      }
+
+      // Update only this vendor's returned order.
+      setOrders((previous) =>
+        previous.map((previousOrder) =>
+          previousOrder._id === order._id
+            ? {
+                ...previousOrder,
+                items: previousOrder.items.map((previousItem) =>
+                  previousItem.menuItemId === item.menuItemId
+                    ? {
+                        ...previousItem,
+                        vendorStatus: newStatus,
+                      }
+                    : previousItem
+                ),
+              }
+            : previousOrder
+        )
+      );
+
+      setNotice(
+        `${item.itemName} order status updated to ${formatStatus(newStatus)}.`
+      );
+    } catch (err) {
+      console.error("Vendor order update error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update order status."
+      );
+    } finally {
+      setUpdatingItemKey(null);
+    }
+  };
+
+  // ==========================================
+  // REFRESH DASHBOARD
+  // ==========================================
+
   const handleRefresh = () => {
     setLoading(true);
+    setOrdersLoading(true);
     setError("");
     setNotice("");
+
     void loadMenu();
+    void loadOrders();
   };
 
   return (
@@ -416,15 +667,20 @@ export default function VendorDashboard() {
             </h1>
 
             <p className="mt-3 max-w-2xl leading-7 text-stone-700">
-              Manage your restaurant menu and monitor its approval status.
+              Manage your menu, process customer orders and monitor
+              your restaurant activity.
             </p>
 
             <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                { label: "Total Items", value: statistics.total },
+                { label: "Menu Items", value: statistics.total },
                 { label: "Approved", value: statistics.approved },
                 { label: "Pending Review", value: statistics.pending },
                 { label: "Rejected", value: statistics.rejected },
+                { label: "Customer Orders", value: statistics.totalOrders },
+                { label: "Pending Orders", value: statistics.pendingOrders },
+                { label: "Ordered Items", value: statistics.totalOrderItems },
+                { label: "Delivered Items", value: statistics.completedItems },
               ].map((item) => (
                 <div
                   key={item.label}
@@ -435,7 +691,7 @@ export default function VendorDashboard() {
                   </p>
 
                   <p className="mt-2 text-2xl font-black text-red-900">
-                    {loading ? "..." : item.value}
+                    {loading || ordersLoading ? "..." : item.value}
                   </p>
                 </div>
               ))}
@@ -485,7 +741,7 @@ export default function VendorDashboard() {
                 <button
                   type="button"
                   onClick={handleRefresh}
-                  disabled={loading}
+                  disabled={loading || ordersLoading}
                   className="rounded-full border border-orange-200 px-4 py-3 text-sm font-bold text-red-800 hover:bg-orange-50 disabled:opacity-50"
                 >
                   Refresh
@@ -666,7 +922,7 @@ export default function VendorDashboard() {
               </form>
             )}
 
-            {/* Loading */}
+            {/* Menu Loading */}
             {loading && (
               <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
@@ -735,9 +991,9 @@ export default function VendorDashboard() {
                     </p>
 
                     <div className="mt-4 flex flex-wrap gap-2">
-                      {item.ingredients.map((ingredient) => (
+                      {item.ingredients.map((ingredient, index) => (
                         <span
-                          key={ingredient}
+                          key={`${ingredient}-${index}`}
                           className="rounded-full bg-orange-50 px-3 py-1 text-xs text-stone-600"
                         >
                           {ingredient}
@@ -775,23 +1031,222 @@ export default function VendorDashboard() {
             )}
           </section>
 
-          {/* Customer Orders - Pending Integration */}
+          {/* CUSTOMER ORDERS */}
           <section
             id="orders"
-            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm"
+            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
           >
-            <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
-              Order management
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                  Order management
+                </p>
 
-            <h2 className="mt-2 text-xl font-black text-red-950">
-              Customer Orders
-            </h2>
+                <h2 className="mt-2 text-2xl font-black text-red-950">
+                  Customer Orders
+                </h2>
 
-            <p className="mt-3 text-sm leading-6 text-stone-600">
-              Vendor-specific order management will be connected after
-              menu ownership is included in the order records.
-            </p>
+                <p className="mt-2 text-sm text-stone-500">
+                  View orders containing your restaurant s pizzas and
+                  manage their preparation status.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOrdersLoading(true);
+                  setError("");
+                  void loadOrders();
+                }}
+                disabled={ordersLoading}
+                className="rounded-full border border-orange-200 px-5 py-3 text-sm font-bold text-red-800 hover:bg-orange-50 disabled:opacity-50"
+              >
+                {ordersLoading ? "Loading..." : "Refresh Orders"}
+              </button>
+            </div>
+
+            {/* Orders Loading */}
+            {ordersLoading && (
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
+                <p className="mt-4 text-sm text-stone-600">
+                  Loading customer orders...
+                </p>
+              </div>
+            )}
+
+            {/* Empty Orders */}
+            {!ordersLoading && orders.length === 0 && (
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
+                  📦
+                </div>
+
+                <h3 className="mt-4 text-lg font-bold text-red-950">
+                  No customer orders yet
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
+                  Orders containing your approved pizzas will appear
+                  here when customers place them.
+                </p>
+              </div>
+            )}
+
+            {/* Vendor Orders */}
+            {!ordersLoading && orders.length > 0 && (
+              <div className="mt-7 space-y-5">
+                {orders.map((order) => (
+                  <article
+                    key={order._id}
+                    className="rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
+                  >
+                    {/* Order Header */}
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+                          Order Number
+                        </p>
+
+                        <h3 className="mt-1 text-lg font-black text-red-950">
+                          {order.orderNumber}
+                        </h3>
+
+                        <p className="mt-1 text-xs text-stone-500">
+                          {formatDate(order.createdAt)}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-[#fff4e5] px-4 py-3">
+                        <p className="text-xs text-stone-500">
+                          Your Order Subtotal
+                        </p>
+
+                        <p className="mt-1 text-xl font-black text-red-900">
+                          {formatCurrency(order.vendorSubtotal)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Delivery Details */}
+                    <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Contact Phone
+                        </p>
+
+                        <p className="mt-1 text-sm font-semibold text-stone-800">
+                          {order.contactPhone || "Not provided"}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Delivery Address
+                        </p>
+
+                        <p className="mt-1 text-sm font-semibold text-stone-800">
+                          {order.deliveryAddress || "Not provided"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Vendor's Order Items */}
+                    <div className="mt-5">
+                      <h4 className="text-sm font-bold text-red-950">
+                        Your Pizza Items
+                      </h4>
+
+                      <div className="mt-3 space-y-4">
+                        {order.items.map((item, index) => {
+                          const itemKey = `${order._id}:${item.menuItemId}`;
+
+                          return (
+                            <div
+                              key={`${item.menuItemId}-${index}`}
+                              className="rounded-xl border border-orange-100 p-4"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <h5 className="font-bold text-stone-800">
+                                    {item.itemName}
+                                  </h5>
+
+                                  <p className="mt-1 text-sm text-stone-500">
+                                    {item.quantity} × {formatCurrency(item.unitPrice)}
+                                  </p>
+                                </div>
+
+                                <p className="font-bold text-red-900">
+                                  {formatCurrency(item.lineTotal)}
+                                </p>
+                              </div>
+
+                              <div className="mt-4 border-t border-orange-100 pt-4">
+                                <label
+                                  htmlFor={`vendor-status-${itemKey}`}
+                                  className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500"
+                                >
+                                  Pizza Order Status
+                                </label>
+
+                                <select
+                                  id={`vendor-status-${itemKey}`}
+                                  value={item.vendorStatus || "pending"}
+                                  disabled={updatingItemKey === itemKey}
+                                  onChange={(event) =>
+                                    void updateVendorOrderStatus(
+                                      order,
+                                      item,
+                                      event.target.value
+                                    )
+                                  }
+                                  className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 outline-none focus:border-red-700 disabled:opacity-50 sm:max-w-xs"
+                                >
+                                  {VENDOR_ITEM_STATUSES.map((status) => (
+                                    <option key={status} value={status}>
+                                      {formatStatus(status)}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                {updatingItemKey === itemKey && (
+                                  <p className="mt-2 text-xs font-medium text-orange-700">
+                                    Updating status...
+                                  </p>
+                                )}
+
+                                {updatingItemKey !== itemKey && (
+                                  <span
+                                    className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(item.vendorStatus || "pending")}`}
+                                  >
+                                    {formatStatus(item.vendorStatus || "pending")}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {order.notes && (
+                      <div className="mt-4 rounded-xl bg-orange-50 p-4">
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Customer Notes
+                        </p>
+
+                        <p className="mt-2 text-sm text-stone-700">
+                          {order.notes}
+                        </p>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Subscription */}
