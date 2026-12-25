@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
 import { authClient } from "../../lib/auth-client";
 
 export default function LoginPage() {
@@ -16,6 +17,7 @@ export default function LoginPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
     setError("");
     setLoading(true);
 
@@ -39,11 +41,16 @@ export default function LoginPage() {
 
       const sessionResult = await authClient.getSession();
 
-      const role = (
-        sessionResult.data?.user as
-          | { role?: string }
-          | undefined
-      )?.role;
+      if (sessionResult.error || !sessionResult.data?.user) {
+        setError("Unable to retrieve your session.");
+        return;
+      }
+
+      const user = sessionResult.data.user as {
+        role?: string;
+      };
+
+      const role = user.role || "customer";
 
       const dashboard =
         role === "admin"
@@ -54,7 +61,6 @@ export default function LoginPage() {
 
       router.replace(dashboard);
       router.refresh();
-
     } catch (err) {
       console.error("Login error:", err);
       setError("Something went wrong. Please try again.");
@@ -66,9 +72,11 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-5 py-12">
       <section className="w-full max-w-md rounded-3xl border border-orange-100 bg-white p-7 shadow-lg sm:p-9">
-
         <div className="mb-8 text-center">
-          <Link href="/" className="text-3xl font-black tracking-tight text-red-900">
+          <Link
+            href="/"
+            className="text-3xl font-black tracking-tight text-red-900"
+          >
             PizzaHub
           </Link>
 
@@ -82,9 +90,11 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-
           <div>
-            <label htmlFor="email" className="mb-2 block text-sm font-semibold text-stone-700">
+            <label
+              htmlFor="email"
+              className="mb-2 block text-sm font-semibold text-stone-700"
+            >
               Email Address
             </label>
 
@@ -101,7 +111,10 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-2 block text-sm font-semibold text-stone-700">
+            <label
+              htmlFor="password"
+              className="mb-2 block text-sm font-semibold text-stone-700"
+            >
               Password
             </label>
 
@@ -133,12 +146,14 @@ export default function LoginPage() {
           >
             {loading ? "Logging in..." : "Login"}
           </button>
-
         </form>
 
         <p className="mt-7 text-center text-sm text-stone-600">
-          Don t have an account?{" "}
-          <Link href="/register" className="font-bold text-red-800 underline">
+          Don&apos;t have an account?{" "}
+          <Link
+            href="/register"
+            className="font-bold text-red-800 underline"
+          >
             Register
           </Link>
         </p>
@@ -147,9 +162,8 @@ export default function LoginPage() {
           href="/"
           className="mt-5 block text-center text-sm font-medium text-stone-500 hover:text-red-800"
         >
-          ← Back to Home
+          Back to Home
         </Link>
-
       </section>
     </main>
   );

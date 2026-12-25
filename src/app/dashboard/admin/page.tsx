@@ -1,16 +1,421 @@
-import Link from "next/link";
 
-const navigation = [
-  { label: "Overview", href: "#overview", active: true },
-  { label: "Manage users", href: "#users", active: false },
-  { label: "Menu review", href: "#menu-items", active: false },
-  { label: "Transactions", href: "#transactions", active: false },
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import API_URL from "../../../lib/api";
+import { authClient } from "../../../lib/auth-client";
+
+type OrderItem = {
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+};
+
+type Order = {
+  _id: string;
+  orderNumber: string;
+  customerId: string;
+  items: OrderItem[];
+  subtotal: number;
+  total: number;
+  status: string;
+  paymentStatus?: string;
+  paymentMethod?: string;
+  deliveryAddress?: string;
+  contactPhone?: string;
+  createdAt: string;
+};
+
+type MenuReviewItem = {
+  _id: string;
+  vendorId: string;
+  itemName: string;
+  category: string;
+  price: number;
+  location: string;
+  description: string;
+  ingredients: string[];
+  status: string;
+  createdAt?: string;
+};
+
+type OrdersResponse = {
+  success: boolean;
+  message?: string;
+  orders?: Order[];
+};
+
+type MenuResponse = {
+  success: boolean;
+  message?: string;
+  total?: number;
+  menuItems?: MenuReviewItem[];
+};
+
+const ORDER_STATUSES = [
+  "pending",
+  "confirmed",
+  "preparing",
+  "out_for_delivery",
+  "delivered",
+  "cancelled",
 ];
 
+const navigation = [
+  { label: "Overview", href: "#overview" },
+  { label: "Manage users", href: "#users" },
+  { label: "Orders", href: "#orders" },
+  { label: "Menu review", href: "#menu-items" },
+  { label: "Transactions", href: "#transactions" },
+];
+
+function formatCurrency(amount: number) {
+  return `$${Number(amount || 0).toFixed(2)}`;
+}
+
+function formatDate(value?: string) {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat("en-BD", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function formatStatus(status: string) {
+  return status
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function getStatusClass(status: string) {
+  switch (status) {
+    case "delivered":
+      return "bg-emerald-100 text-emerald-800";
+    case "cancelled":
+    case "rejected":
+      return "bg-red-100 text-red-800";
+    case "out_for_delivery":
+      return "bg-blue-100 text-blue-800";
+    case "preparing":
+    case "pending":
+      return "bg-amber-100 text-amber-800";
+    case "confirmed":
+    case "approved":
+      return "bg-emerald-100 text-emerald-800";
+    default:
+      return "bg-stone-100 text-stone-700";
+  }
+}
+
+async function getAdminToken(): Promise<string> {
+  const response = await fetch("/api/auth/token", {
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.token) {
+    throw new Error("Unable to retrieve authentication token.");
+  }
+
+  return data.token;
+}
+
 export default function AdminDashboard() {
+  const router = useRouter();
+
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [pendingMenuItems, setPendingMenuItems] = useState<MenuReviewItem[]>([]);
+
+  const [adminName, setAdminName] = useState("Administrator");
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [reviewingMenuId, setReviewingMenuId] = useState<string | null>(null);
+
+  const [filter, setFilter] = useState("all");
+
+  // Load Admin dashboard data
+  const loadDashboard = useCallback(async () => {
+    try {
+      const sessionResult = await authClient.getSession();
+
+      if (sessionResult.error || !sessionResult.data?.user) {
+        router.replace("/login");
+        return;
+      }
+
+      const user = sessionResult.data.user as {
+        name?: string;
+        email?: string;
+      };
+
+      setAdminName(user.name || user.email || "Administrator");
+
+      const token = await getAdminToken();
+
+      // Load orders and pending menu submissions together
+      const [ordersResponse, menuResponse] = await Promise.all([
+        fetch(`${API_URL}/api/orders/admin/all`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }),
+
+        fetch(`${API_URL}/api/admin/menu/pending`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }),
+      ]);
+
+      const ordersResult: OrdersResponse = await ordersResponse.json();
+      const menuResult: MenuResponse = await menuResponse.json();
+
+      if (ordersResponse.status === 403 || menuResponse.status === 403) {
+        throw new Error(
+          "Admin access required. Please verify your account role."
+        );
+      }
+
+      if (!ordersResponse.ok || !ordersResult.success) {
+        throw new Error(
+          ordersResult.message || "Failed to load orders."
+        );
+      }
+
+      if (!menuResponse.ok || !menuResult.success) {
+        throw new Error(
+          menuResult.message || "Failed to load menu submissions."
+        );
+      }
+
+      setOrders(ordersResult.orders || []);
+      setPendingMenuItems(menuResult.menuItems || []);
+      setError("");
+    } catch (err) {
+      console.error("Admin dashboard error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load Admin Dashboard."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  // Defer initial loading until after the synchronous effect execution
+  useEffect(() => {
+    let active = true;
+
+    Promise.resolve().then(() => {
+      if (active) {
+        void loadDashboard();
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [loadDashboard]);
+
+  // Refresh dashboard
+  const handleRefresh = () => {
+    setLoading(true);
+    setError("");
+    setNotice("");
+    void loadDashboard();
+  };
+
+  // Update customer order status
+  const updateOrderStatus = async (
+    orderId: string,
+    newStatus: string
+  ) => {
+    if (!ORDER_STATUSES.includes(newStatus)) {
+      return;
+    }
+
+    try {
+      setUpdatingOrderId(orderId);
+      setError("");
+      setNotice("");
+
+      const token = await getAdminToken();
+
+      const response = await fetch(
+        `${API_URL}/api/orders/admin/${orderId}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            status: newStatus,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 403) {
+        throw new Error("You are not authorized to update this order.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update order status."
+        );
+      }
+
+      setOrders((previousOrders) =>
+        previousOrders.map((order) =>
+          order._id === orderId
+            ? { ...order, status: newStatus }
+            : order
+        )
+      );
+
+      setNotice(
+        `Order ${result.order?.orderNumber || ""} status updated successfully.`
+      );
+    } catch (err) {
+      console.error("Order status update error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update order."
+      );
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  // Approve or reject a Vendor menu submission
+  const reviewMenuItem = async (
+    item: MenuReviewItem,
+    status: "approved" | "rejected"
+  ) => {
+    if (reviewingMenuId) return;
+
+    if (
+      status === "rejected" &&
+      !window.confirm(
+        `Are you sure you want to reject "${item.itemName}"?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setReviewingMenuId(item._id);
+      setError("");
+      setNotice("");
+
+      const token = await getAdminToken();
+
+      const response = await fetch(
+        `${API_URL}/api/admin/menu/${item._id}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ status }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 403) {
+        throw new Error("Admin authorization required.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to review menu item."
+        );
+      }
+
+      // Remove reviewed item from pending list
+      setPendingMenuItems((previousItems) =>
+        previousItems.filter((menuItem) => menuItem._id !== item._id)
+      );
+
+      setNotice(
+        status === "approved"
+          ? `${item.itemName} approved successfully.`
+          : `${item.itemName} rejected successfully.`
+      );
+    } catch (err) {
+      console.error("Menu review error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to review menu item."
+      );
+    } finally {
+      setReviewingMenuId(null);
+    }
+  };
+
+  // Dashboard statistics
+  const statistics = useMemo(() => {
+    return {
+      total: orders.length,
+      pending: orders.filter((order) => order.status === "pending").length,
+      preparing: orders.filter(
+        (order) =>
+          order.status === "preparing" ||
+          order.status === "confirmed"
+      ).length,
+      delivered: orders.filter(
+        (order) => order.status === "delivered"
+      ).length,
+      cancelled: orders.filter(
+        (order) => order.status === "cancelled"
+      ).length,
+    };
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    if (filter === "all") {
+      return orders;
+    }
+
+    return orders.filter((order) => order.status === filter);
+  }, [orders, filter]);
+
   return (
     <main className="min-h-screen bg-[#faf7f2]">
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 md:grid-cols-[250px_1fr] md:px-8">
+
+        {/* Sidebar */}
         <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-5 shadow-sm">
           <Link href="/" className="text-2xl font-black text-red-950">
             PizzaHub
@@ -25,11 +430,7 @@ export default function AdminDashboard() {
               <a
                 key={item.label}
                 href={item.href}
-                className={`block rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                  item.active
-                    ? "bg-red-800 text-white"
-                    : "text-stone-700 hover:bg-orange-50 hover:text-red-800"
-                }`}
+                className="block rounded-xl px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-orange-50 hover:text-red-800"
               >
                 {item.label}
               </a>
@@ -40,9 +441,11 @@ export default function AdminDashboard() {
             <p className="text-sm font-bold text-red-950">
               Public menu
             </p>
+
             <p className="mt-1 text-sm leading-6 text-stone-600">
               See the approved items available to customers.
             </p>
+
             <Link
               href="/menu"
               className="mt-4 inline-flex text-sm font-bold text-red-800 underline underline-offset-4"
@@ -52,7 +455,9 @@ export default function AdminDashboard() {
           </div>
         </aside>
 
+        {/* Main Content */}
         <div>
+          {/* Overview */}
           <section
             id="overview"
             className="rounded-3xl bg-[#fff0dc] px-6 py-8 md:px-9 md:py-10"
@@ -62,15 +467,449 @@ export default function AdminDashboard() {
             </p>
 
             <h1 className="mt-3 text-3xl font-black tracking-tight text-red-950 md:text-4xl">
-              Admin dashboard
+              Welcome, {adminName}!
             </h1>
 
             <p className="mt-3 max-w-2xl leading-7 text-stone-700">
-              Review platform users, menu submissions, and subscription
-              transactions.
+              Manage platform activity, review orders, and approve
+              vendor menu submissions.
             </p>
+
+            <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {[
+                { label: "All Orders", value: statistics.total },
+                { label: "Pending Orders", value: statistics.pending },
+                { label: "Preparing", value: statistics.preparing },
+                { label: "Delivered", value: statistics.delivered },
+                { label: "Cancelled", value: statistics.cancelled },
+                { label: "Pending Menu", value: pendingMenuItems.length },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-2xl border border-orange-200 bg-white/80 p-4"
+                >
+                  <p className="text-xs font-medium text-stone-500">
+                    {item.label}
+                  </p>
+
+                  <p className="mt-2 text-2xl font-black text-red-900">
+                    {loading ? "..." : item.value}
+                  </p>
+                </div>
+              ))}
+            </div>
           </section>
 
+          {/* Error and Success Messages */}
+          {error && (
+            <div
+              role="alert"
+              className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"
+            >
+              <strong>Error:</strong> {error}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-800"
+            >
+              {notice}
+            </div>
+          )}
+
+          {/* Order Management */}
+          <section
+            id="orders"
+            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                  Platform activity
+                </p>
+
+                <h2 className="mt-2 text-2xl font-black text-red-950">
+                  Order Management
+                </h2>
+
+                <p className="mt-2 text-sm text-stone-500">
+                  Review customer orders and update delivery status.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={loading}
+                className="rounded-full border border-orange-200 px-5 py-3 text-sm font-bold text-red-800 transition hover:bg-orange-50 disabled:opacity-50"
+              >
+                {loading ? "Loading..." : "Refresh Dashboard"}
+              </button>
+            </div>
+
+            {/* Order Filters */}
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <label
+                htmlFor="order-filter"
+                className="text-sm font-semibold text-stone-700"
+              >
+                Filter orders:
+              </label>
+
+              <select
+                id="order-filter"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                className="rounded-xl border border-orange-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 outline-none focus:border-red-700"
+              >
+                <option value="all">All Orders</option>
+
+                {ORDER_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {formatStatus(status)}
+                  </option>
+                ))}
+              </select>
+
+              <span className="text-sm text-stone-500">
+                {filteredOrders.length} order(s)
+              </span>
+            </div>
+
+            {/* Orders Loading */}
+            {loading && (
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
+                <p className="mt-4 text-sm text-stone-600">
+                  Loading platform orders...
+                </p>
+              </div>
+            )}
+
+            {/* Empty Orders */}
+            {!loading && !error && filteredOrders.length === 0 && (
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
+                <h3 className="text-lg font-bold text-red-950">
+                  No orders found
+                </h3>
+
+                <p className="mt-2 text-sm text-stone-600">
+                  Orders matching this filter will appear here.
+                </p>
+              </div>
+            )}
+
+            {/* Order List */}
+            {!loading && !error && filteredOrders.length > 0 && (
+              <div className="mt-7 space-y-5">
+                {filteredOrders.map((order) => (
+                  <article
+                    key={order._id}
+                    className="rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+                          Order Number
+                        </p>
+
+                        <h3 className="mt-1 text-lg font-black text-red-950">
+                          {order.orderNumber}
+                        </h3>
+
+                        <p className="mt-1 text-xs text-stone-500">
+                          {formatDate(order.createdAt)}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`rounded-full px-4 py-2 text-xs font-bold ${getStatusClass(order.status)}`}
+                      >
+                        {formatStatus(order.status)}
+                      </span>
+                    </div>
+
+                    {/* Customer Details */}
+                    <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Customer ID
+                        </p>
+
+                        <p className="mt-1 break-all text-sm font-semibold text-stone-800">
+                          {order.customerId}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Contact Phone
+                        </p>
+
+                        <p className="mt-1 text-sm font-semibold text-stone-800">
+                          {order.contactPhone || "Not provided"}
+                        </p>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Delivery Address
+                        </p>
+
+                        <p className="mt-1 text-sm text-stone-800">
+                          {order.deliveryAddress || "Not provided"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Order Items */}
+                    <div className="mt-5">
+                      <h4 className="text-sm font-bold text-red-950">
+                        Order Items
+                      </h4>
+
+                      <div className="mt-3 space-y-2">
+                        {order.items.map((item, index) => (
+                          <div
+                            key={`${item.itemName}-${index}`}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-100 p-4"
+                          >
+                            <div>
+                              <p className="font-bold text-stone-800">
+                                {item.itemName}
+                              </p>
+
+                              <p className="mt-1 text-sm text-stone-500">
+                                {item.quantity} × {formatCurrency(item.unitPrice)}
+                              </p>
+                            </div>
+
+                            <p className="font-bold text-red-900">
+                              {formatCurrency(item.lineTotal)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Payment and Total */}
+                    <div className="mt-5 flex flex-wrap items-start justify-between gap-4 border-t border-orange-100 pt-5">
+                      <div className="space-y-2 text-sm">
+                        <p className="text-stone-600">
+                          Payment Method:{" "}
+                          <span className="font-semibold text-stone-800">
+                            {formatStatus(order.paymentMethod || "cash_on_delivery")}
+                          </span>
+                        </p>
+
+                        <p className="text-stone-600">
+                          Payment Status:{" "}
+                          <span className="font-semibold text-stone-800">
+                            {formatStatus(order.paymentStatus || "unpaid")}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="text-right">
+                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+                          Total Amount
+                        </p>
+
+                        <p className="mt-1 text-2xl font-black text-red-900">
+                          {formatCurrency(order.total ?? order.subtotal)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Update Order Status */}
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-orange-100 pt-5">
+                      <div>
+                        <label
+                          htmlFor={`status-${order._id}`}
+                          className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500"
+                        >
+                          Update Order Status
+                        </label>
+
+                        <select
+                          id={`status-${order._id}`}
+                          value={order.status}
+                          disabled={updatingOrderId === order._id}
+                          onChange={(event) =>
+                            void updateOrderStatus(order._id, event.target.value)
+                          }
+                          className="min-w-48 rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 outline-none focus:border-red-700 disabled:opacity-50"
+                        >
+                          {ORDER_STATUSES.map((status) => (
+                            <option key={status} value={status}>
+                              {formatStatus(status)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {updatingOrderId === order._id && (
+                        <p className="text-sm font-medium text-orange-700">
+                          Updating order...
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Menu Approval */}
+          <section
+            id="menu-items"
+            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                  Vendor submissions
+                </p>
+
+                <h2 className="mt-2 text-2xl font-black text-red-950">
+                  Menu Item Review
+                </h2>
+
+                <p className="mt-2 text-sm text-stone-500">
+                  Review new pizzas submitted by Vendors before they
+                  appear in the public menu.
+                </p>
+              </div>
+
+              <span className="rounded-full bg-amber-100 px-4 py-2 text-sm font-bold text-amber-800">
+                {loading ? "Loading..." : `${pendingMenuItems.length} Pending`}
+              </span>
+            </div>
+
+            {/* Menu Review Loading */}
+            {loading && (
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-10 text-center">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
+                <p className="mt-4 text-sm text-stone-600">
+                  Loading menu submissions...
+                </p>
+              </div>
+            )}
+
+            {/* Empty Pending Menu */}
+            {!loading && !error && pendingMenuItems.length === 0 && (
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
+                  🍕
+                </div>
+
+                <h3 className="mt-4 text-lg font-bold text-red-950">
+                  No pending menu submissions
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
+                  New Vendor pizza submissions will appear here for review.
+                </p>
+              </div>
+            )}
+
+            {/* Pending Menu List */}
+            {!loading && !error && pendingMenuItems.length > 0 && (
+              <div className="mt-7 grid gap-5 lg:grid-cols-2">
+                {pendingMenuItems.map((item) => (
+                  <article
+                    key={item._id}
+                    className="rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-100 text-2xl">
+                        🍕
+                      </div>
+
+                      <span
+                        className={`rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(item.status)}`}
+                      >
+                        {formatStatus(item.status)}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-4 text-xl font-black text-red-950">
+                      {item.itemName}
+                    </h3>
+
+                    <p className="mt-1 text-sm text-stone-500">
+                      {item.category} · {item.location}
+                    </p>
+
+                    <p className="mt-3 text-2xl font-black text-red-900">
+                      {formatCurrency(item.price)}
+                    </p>
+
+                    <p className="mt-3 text-sm leading-6 text-stone-600">
+                      {item.description}
+                    </p>
+
+                    <div className="mt-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        Ingredients
+                      </p>
+
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {item.ingredients.map((ingredient, index) => (
+                          <span
+                            key={`${ingredient}-${index}`}
+                            className="rounded-full bg-orange-50 px-3 py-1.5 text-xs text-stone-600"
+                          >
+                            {ingredient}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-5 space-y-2 border-t border-orange-100 pt-4 text-xs text-stone-500">
+                      <p className="break-all">
+                        Vendor ID: {item.vendorId}
+                      </p>
+
+                      <p>
+                        Submitted: {formatDate(item.createdAt)}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void reviewMenuItem(item, "approved")}
+                        disabled={reviewingMenuId !== null}
+                        className="flex-1 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {reviewingMenuId === item._id
+                          ? "Processing..."
+                          : "Approve"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void reviewMenuItem(item, "rejected")}
+                        disabled={reviewingMenuId !== null}
+                        className="flex-1 rounded-xl border border-red-200 px-5 py-3 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {reviewingMenuId === item._id
+                          ? "Processing..."
+                          : "Reject"}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* User Management Placeholder */}
           <section
             id="users"
             className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
@@ -80,46 +919,15 @@ export default function AdminDashboard() {
             </p>
 
             <h2 className="mt-2 text-2xl font-black text-red-950">
-              Manage users
+              Manage Users
             </h2>
 
-            <div className="mt-6 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-10">
-              <h3 className="font-bold text-red-950">
-                User management is not connected yet
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-stone-600">
-                User records and account actions will appear here
-                when admin tools are implemented.
-              </p>
-            </div>
+            <p className="mt-3 text-sm text-stone-600">
+              User management tools will be connected in the next step.
+            </p>
           </section>
 
-          <section
-            id="menu-items"
-            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
-          >
-            <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
-              Content review
-            </p>
-
-            <h2 className="mt-2 text-2xl font-black text-red-950">
-              Menu item review
-            </h2>
-
-            <p className="mt-3 text-sm leading-6 text-stone-600">
-              Submitted menu items, approval actions, and item status
-              controls will appear here when review tools are connected.
-            </p>
-
-            <Link
-              href="/menu"
-              className="mt-5 inline-block rounded-full bg-red-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-900"
-            >
-              View public menu
-            </Link>
-          </section>
-
+          {/* Transactions Placeholder */}
           <section
             id="transactions"
             className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
@@ -132,7 +940,7 @@ export default function AdminDashboard() {
               Transactions
             </h2>
 
-            <p className="mt-3 text-sm leading-6 text-stone-600">
+            <p className="mt-3 text-sm text-stone-600">
               Verified vendor subscription records will appear here
               when payment processing is connected.
             </p>
