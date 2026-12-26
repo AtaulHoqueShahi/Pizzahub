@@ -78,8 +78,8 @@ export default function LoginPage() {
       const { error: socialError } =
         await authClient.signIn.social({
           provider: "google",
-          callbackURL: "/auth/callback",
-          errorCallbackURL: "/login",
+          callbackURL: "https://pizzahub-tau.vercel.app/auth/callback",
+errorCallbackURL: "https://pizzahub-tau.vercel.app/login",
         });
 
       if (socialError) {
