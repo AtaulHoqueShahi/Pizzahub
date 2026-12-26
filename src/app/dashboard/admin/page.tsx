@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -79,6 +80,25 @@ type RoleUpdateResponse = {
   user?: AdminUser;
 };
 
+type Transaction = {
+  id: string;
+  vendorId: string;
+  vendorName: string;
+  vendorEmail: string;
+  plan: string;
+  amount: number;
+  currency: string;
+  status: string;
+  createdAt: string | null;
+};
+
+type TransactionsResponse = {
+  success: boolean;
+  message?: string;
+  count?: number;
+  transactions?: Transaction[];
+};
+
 const ORDER_STATUSES = [
   "pending",
   "confirmed",
@@ -128,6 +148,9 @@ function getStatusClass(status: string) {
 
     case "cancelled":
     case "rejected":
+    case "failed":
+    case "expired":
+    case "unpaid":
       return "bg-red-100 text-red-800";
 
     case "out_for_delivery":
@@ -139,6 +162,9 @@ function getStatusClass(status: string) {
 
     case "confirmed":
     case "approved":
+    case "paid":
+    case "succeeded":
+    case "no_payment_required":
       return "bg-emerald-100 text-emerald-800";
 
     case "admin":
@@ -176,10 +202,13 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [pendingMenuItems, setPendingMenuItems] = useState<MenuReviewItem[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   const [adminName, setAdminName] = useState("Administrator");
 
   const [loading, setLoading] = useState(true);
+  const [transactionsLoading, setTransactionsLoading] = useState(true);
+  const [transactionsError, setTransactionsError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [linkingGoogle, setLinkingGoogle] = useState(false);
@@ -187,7 +216,6 @@ export default function AdminDashboard() {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [reviewingMenuId, setReviewingMenuId] = useState<string | null>(null);
 
-  // User role management states
   const [roleDrafts, setRoleDrafts] = useState<
     Record<string, UserRole>
   >({});
@@ -199,7 +227,10 @@ export default function AdminDashboard() {
   const [filter, setFilter] = useState("all");
   const [userFilter, setUserFilter] = useState("all");
 
-  // Load Admin dashboard data
+  // ==========================================
+  // LOAD ADMIN DASHBOARD
+  // ==========================================
+
   const loadDashboard = useCallback(async () => {
     try {
       const sessionResult = await authClient.getSession();
@@ -309,30 +340,99 @@ export default function AdminDashboard() {
     }
   }, [router]);
 
-  // Initial dashboard loading
+  // ==========================================
+  // LOAD ADMIN TRANSACTIONS
+  // ==========================================
+
+  const loadTransactions = useCallback(async () => {
+    try {
+      setTransactionsError("");
+
+      const token = await getAdminToken();
+
+      const response = await fetch(
+        `${API_URL}/api/users/admin/transactions`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      const result: TransactionsResponse = await response.json();
+
+      if (response.status === 403) {
+        throw new Error(
+          "Admin access required to view transactions."
+        );
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to load subscription transactions."
+        );
+      }
+
+      setTransactions(result.transactions || []);
+    } catch (err) {
+      console.error("Admin transactions error:", err);
+
+      setTransactionsError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load transactions."
+      );
+    } finally {
+      setTransactionsLoading(false);
+    }
+  }, []);
+
+  // ==========================================
+  // INITIAL DATA LOADING
+  // ==========================================
+
   useEffect(() => {
     let active = true;
 
     Promise.resolve().then(() => {
       if (active) {
         void loadDashboard();
+        void loadTransactions();
       }
     });
 
     return () => {
       active = false;
     };
-  }, [loadDashboard]);
+  }, [loadDashboard, loadTransactions]);
 
-  // Refresh dashboard
+  // ==========================================
+  // REFRESH DASHBOARD
+  // ==========================================
+
   const handleRefresh = () => {
     setLoading(true);
+    setTransactionsLoading(true);
+
     setError("");
     setNotice("");
+    setTransactionsError("");
+
     void loadDashboard();
+    void loadTransactions();
   };
 
-  // Link Google to the currently authenticated Admin account.
+  const handleRefreshTransactions = () => {
+    setTransactionsLoading(true);
+    void loadTransactions();
+  };
+
+  // ==========================================
+  // GOOGLE ACCOUNT LINKING
+  // ==========================================
+
   const handleGoogleLink = async () => {
     if (linkingGoogle) return;
 
@@ -368,7 +468,10 @@ export default function AdminDashboard() {
     }
   };
 
-  // Update customer order status
+  // ==========================================
+  // UPDATE CUSTOMER ORDER STATUS
+  // ==========================================
+
   const updateOrderStatus = async (
     orderId: string,
     newStatus: string
@@ -434,7 +537,10 @@ export default function AdminDashboard() {
     }
   };
 
-  // Approve or reject a Vendor menu submission
+  // ==========================================
+  // APPROVE OR REJECT MENU ITEM
+  // ==========================================
+
   const reviewMenuItem = async (
     item: MenuReviewItem,
     status: "approved" | "rejected"
@@ -503,10 +609,11 @@ export default function AdminDashboard() {
     }
   };
 
-  // Change Customer/Vendor role
-  const updateUserRole = async (
-    user: AdminUser
-  ) => {
+  // ==========================================
+  // UPDATE CUSTOMER / VENDOR ROLE
+  // ==========================================
+
+  const updateUserRole = async (user: AdminUser) => {
     const newRole = roleDrafts[user.id];
 
     if (newRole !== "customer" && newRole !== "vendor") {
@@ -530,9 +637,7 @@ export default function AdminDashboard() {
       )} to ${formatStatus(newRole)}?`
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     try {
       setUpdatingRoleUserId(user.id);
@@ -600,7 +705,10 @@ export default function AdminDashboard() {
     }
   };
 
-  // Dashboard statistics
+  // ==========================================
+  // DASHBOARD STATISTICS
+  // ==========================================
+
   const statistics = useMemo(() => {
     return {
       total: orders.length,
@@ -627,7 +735,6 @@ export default function AdminDashboard() {
     return orders.filter((order) => order.status === filter);
   }, [orders, filter]);
 
-  // Filter users by role
   const filteredUsers = useMemo(() => {
     if (userFilter === "all") {
       return users;
@@ -635,6 +742,10 @@ export default function AdminDashboard() {
 
     return users.filter((user) => user.role === userFilter);
   }, [users, userFilter]);
+
+  // ==========================================
+  // UI
+  // ==========================================
 
   return (
     <main className="min-h-screen bg-[#faf7f2]">
@@ -882,7 +993,6 @@ export default function AdminDashboard() {
                       </span>
                     </div>
 
-                    {/* Customer Details */}
                     <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 sm:grid-cols-2">
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
@@ -1039,7 +1149,6 @@ export default function AdminDashboard() {
               </span>
             </div>
 
-            {/* Menu Review Loading */}
             {loading && (
               <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-10 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
@@ -1050,7 +1159,6 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            {/* Empty Pending Menu */}
             {!loading && !error && pendingMenuItems.length === 0 && (
               <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
@@ -1067,7 +1175,6 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            {/* Pending Menu List */}
             {!loading && !error && pendingMenuItems.length > 0 && (
               <div className="mt-7 grid gap-5 lg:grid-cols-2">
                 {pendingMenuItems.map((item) => (
@@ -1371,23 +1478,145 @@ export default function AdminDashboard() {
             </p>
           </section>
 
-          {/* Transactions Placeholder */}
+          {/* Read-only Subscription Transactions */}
           <section
             id="transactions"
             className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
           >
-            <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
-              Subscription activity
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                  Subscription activity
+                </p>
 
-            <h2 className="mt-2 text-2xl font-black text-red-950">
-              Transactions
-            </h2>
+                <h2 className="mt-2 text-2xl font-black text-red-950">
+                  Transactions
+                </h2>
 
-            <p className="mt-3 text-sm text-stone-600">
-              Verified vendor subscription records will appear here
-              when payment processing is connected.
-            </p>
+                <p className="mt-2 text-sm text-stone-500">
+                  View vendor subscription payment records. Payment records are read-only.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRefreshTransactions}
+                disabled={transactionsLoading}
+                className="rounded-full border border-orange-200 px-5 py-3 text-sm font-bold text-red-800 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {transactionsLoading ? "Loading..." : "Refresh Transactions"}
+              </button>
+            </div>
+
+            {transactionsError && (
+              <div
+                role="alert"
+                className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+              >
+                {transactionsError}
+              </div>
+            )}
+
+            {transactionsLoading ? (
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
+                <p className="mt-4 text-sm text-stone-600">
+                  Loading subscription transactions...
+                </p>
+              </div>
+            ) : transactions.length === 0 ? (
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
+                  💳
+                </div>
+
+                <h3 className="mt-4 text-lg font-bold text-red-950">
+                  No transactions yet
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
+                  Verified vendor Premium subscription payment records will appear here after Stripe confirms a payment.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-stone-600">
+                    {transactions.length} transaction(s)
+                  </p>
+
+                  <p className="text-xs text-stone-500">
+                    Latest 100 records
+                  </p>
+                </div>
+
+                <div className="mt-4 overflow-x-auto rounded-2xl border border-orange-100">
+                  <table className="w-full min-w-[900px] text-left text-sm">
+                    <thead className="bg-[#fff4e5] text-stone-700">
+                      <tr>
+                        <th className="px-5 py-4 font-bold">Vendor</th>
+                        <th className="px-5 py-4 font-bold">Email</th>
+                        <th className="px-5 py-4 font-bold">Plan</th>
+                        <th className="px-5 py-4 font-bold">Amount</th>
+                        <th className="px-5 py-4 font-bold">Payment Status</th>
+                        <th className="px-5 py-4 font-bold">Transaction Date</th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-orange-100">
+                      {transactions.map((transaction) => (
+                        <tr
+                          key={transaction.id}
+                          className="transition hover:bg-orange-50/50"
+                        >
+                          <td className="px-5 py-4">
+                            <div>
+                              <p className="font-bold text-stone-800">
+                                {transaction.vendorName}
+                              </p>
+
+                              <p className="mt-1 max-w-[180px] truncate text-xs text-stone-400">
+                                {transaction.vendorId}
+                              </p>
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-stone-600">
+                            {transaction.vendorEmail}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span className="rounded-full bg-orange-100 px-3 py-1.5 text-xs font-bold text-orange-800">
+                              {formatStatus(transaction.plan)}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 whitespace-nowrap font-bold text-red-900">
+                            {transaction.currency}{" "}
+                            {Number(transaction.amount || 0).toFixed(2)}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(
+                                (transaction.status || "unknown").toLowerCase()
+                              )}`}
+                            >
+                              {formatStatus(transaction.status || "unknown")}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 whitespace-nowrap text-stone-600">
+                            {formatDate(transaction.createdAt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
         </div>
       </div>
