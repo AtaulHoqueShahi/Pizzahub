@@ -52,6 +52,8 @@ type AdminUser = {
   createdAt: string | null;
 };
 
+type UserRole = "customer" | "vendor";
+
 type OrdersResponse = {
   success: boolean;
   message?: string;
@@ -70,6 +72,12 @@ type UsersResponse = {
   message?: string;
   count?: number;
   users?: AdminUser[];
+};
+
+type RoleUpdateResponse = {
+  success: boolean;
+  message?: string;
+  user?: AdminUser;
 };
 
 const ORDER_STATUSES = [
@@ -179,6 +187,15 @@ export default function AdminDashboard() {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [reviewingMenuId, setReviewingMenuId] = useState<string | null>(null);
 
+  // User role management states
+  const [roleDrafts, setRoleDrafts] = useState<
+    Record<string, UserRole>
+  >({});
+
+  const [updatingRoleUserId, setUpdatingRoleUserId] = useState<string | null>(
+    null
+  );
+
   const [filter, setFilter] = useState("all");
   const [userFilter, setUserFilter] = useState("all");
 
@@ -201,7 +218,6 @@ export default function AdminDashboard() {
 
       const token = await getAdminToken();
 
-      // Load orders, pending menu and users together
       const [ordersResponse, menuResponse, usersResponse] =
         await Promise.all([
           fetch(`${API_URL}/api/orders/admin/all`, {
@@ -261,9 +277,24 @@ export default function AdminDashboard() {
         );
       }
 
+      const loadedUsers = usersResult.users || [];
+
       setOrders(ordersResult.orders || []);
       setPendingMenuItems(menuResult.menuItems || []);
-      setUsers(usersResult.users || []);
+      setUsers(loadedUsers);
+
+      const nextRoleDrafts: Record<string, UserRole> = {};
+
+      loadedUsers.forEach((account) => {
+        if (
+          account.role === "customer" ||
+          account.role === "vendor"
+        ) {
+          nextRoleDrafts[account.id] = account.role;
+        }
+      });
+
+      setRoleDrafts(nextRoleDrafts);
       setError("");
     } catch (err) {
       console.error("Admin dashboard error:", err);
@@ -278,7 +309,7 @@ export default function AdminDashboard() {
     }
   }, [router]);
 
-  // Defer initial loading until after synchronous effect execution
+  // Initial dashboard loading
   useEffect(() => {
     let active = true;
 
@@ -433,6 +464,103 @@ export default function AdminDashboard() {
       );
     } finally {
       setReviewingMenuId(null);
+    }
+  };
+
+  // Change Customer/Vendor role
+  const updateUserRole = async (
+    user: AdminUser
+  ) => {
+    const newRole = roleDrafts[user.id];
+
+    if (newRole !== "customer" && newRole !== "vendor") {
+      setError("Please select a valid user role.");
+      return;
+    }
+
+    if (user.role === "admin") {
+      setError("Admin accounts cannot be changed.");
+      return;
+    }
+
+    if (user.role === newRole) {
+      setNotice("No role change is needed.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to change ${user.email} from ${formatStatus(
+        user.role
+      )} to ${formatStatus(newRole)}?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setUpdatingRoleUserId(user.id);
+      setError("");
+      setNotice("");
+
+      const token = await getAdminToken();
+
+      const response = await fetch(
+        `${API_URL}/api/users/admin/${encodeURIComponent(user.id)}/role`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            role: newRole,
+          }),
+        }
+      );
+
+      const result: RoleUpdateResponse = await response.json();
+
+      if (response.status === 403) {
+        throw new Error(
+          "You are not authorized to change user roles."
+        );
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update user role."
+        );
+      }
+
+      const updatedUser = result.user;
+
+      setUsers((previousUsers) =>
+        previousUsers.map((account) =>
+          account.id === user.id
+            ? updatedUser || { ...account, role: newRole }
+            : account
+        )
+      );
+
+      setRoleDrafts((previousDrafts) => ({
+        ...previousDrafts,
+        [user.id]: newRole,
+      }));
+
+      setNotice(
+        `${user.email} is now a ${formatStatus(newRole)}.`
+      );
+    } catch (err) {
+      console.error("User role update error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to change user role."
+      );
+    } finally {
+      setUpdatingRoleUserId(null);
     }
   };
 
@@ -987,7 +1115,7 @@ export default function AdminDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  View registered PizzaHub accounts and their roles.
+                  View registered PizzaHub accounts and manage customer/vendor roles.
                 </p>
               </div>
 
@@ -1055,67 +1183,130 @@ export default function AdminDashboard() {
             {/* User List */}
             {!loading && !error && filteredUsers.length > 0 && (
               <div className="mt-7 overflow-x-auto rounded-2xl border border-orange-100">
-                <table className="w-full min-w-[650px] text-left text-sm">
+                <table className="w-full min-w-[850px] text-left text-sm">
                   <thead className="bg-[#fff4e5] text-stone-700">
                     <tr>
                       <th className="px-5 py-4 font-bold">User</th>
                       <th className="px-5 py-4 font-bold">Email</th>
-                      <th className="px-5 py-4 font-bold">Role</th>
+                      <th className="px-5 py-4 font-bold">Current Role</th>
+                      <th className="px-5 py-4 font-bold">Change Role</th>
                       <th className="px-5 py-4 font-bold">Joined</th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-orange-100">
-                    {filteredUsers.map((user) => (
-                      <tr
-                        key={user.id}
-                        className="transition hover:bg-orange-50/50"
-                      >
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            {user.image ? (
-                              <img
-                                src={user.image}
-                                alt={user.name || "User"}
-                                className="h-10 w-10 rounded-full border border-orange-100 object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-red-900">
-                                {(user.name || user.email || "U")
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </div>
-                            )}
+                    {filteredUsers.map((user) => {
+                      const canChangeRole =
+                        user.role === "customer" ||
+                        user.role === "vendor";
 
-                            <span className="font-bold text-stone-800">
-                              {user.name || "Unnamed User"}
+                      const selectedRole = roleDrafts[user.id];
+
+                      const isUpdating =
+                        updatingRoleUserId === user.id;
+
+                      return (
+                        <tr
+                          key={user.id}
+                          className="transition hover:bg-orange-50/50"
+                        >
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              {user.image ? (
+                                <img
+                                  src={user.image}
+                                  alt={user.name || "User"}
+                                  className="h-10 w-10 rounded-full border border-orange-100 object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-red-900">
+                                  {(user.name || user.email || "U")
+                                    .charAt(0)
+                                    .toUpperCase()}
+                                </div>
+                              )}
+
+                              <span className="font-bold text-stone-800">
+                                {user.name || "Unnamed User"}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-stone-600">
+                            {user.email}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(user.role)}`}
+                            >
+                              {formatStatus(user.role)}
                             </span>
-                          </div>
-                        </td>
+                          </td>
 
-                        <td className="px-5 py-4 text-stone-600">
-                          {user.email}
-                        </td>
+                          <td className="px-5 py-4">
+                            {canChangeRole ? (
+                              <div className="flex items-center gap-2">
+                                <select
+                                  aria-label={`Change role for ${user.email}`}
+                                  value={selectedRole || user.role}
+                                  disabled={isUpdating || updatingRoleUserId !== null}
+                                  onChange={(event) => {
+                                    const value = event.target.value;
 
-                        <td className="px-5 py-4">
-                          <span
-                            className={`rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(user.role)}`}
-                          >
-                            {formatStatus(user.role)}
-                          </span>
-                        </td>
+                                    if (
+                                      value === "customer" ||
+                                      value === "vendor"
+                                    ) {
+                                      setRoleDrafts((previousDrafts) => ({
+                                        ...previousDrafts,
+                                        [user.id]: value,
+                                      }));
+                                    }
+                                  }}
+                                  className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm font-medium text-stone-700 outline-none focus:border-red-700 disabled:opacity-50"
+                                >
+                                  <option value="customer">Customer</option>
+                                  <option value="vendor">Vendor</option>
+                                </select>
 
-                        <td className="px-5 py-4 text-stone-600">
-                          {formatDate(user.createdAt)}
-                        </td>
-                      </tr>
-                    ))}
+                                <button
+                                  type="button"
+                                  onClick={() => void updateUserRole(user)}
+                                  disabled={
+                                    isUpdating ||
+                                    updatingRoleUserId !== null ||
+                                    !selectedRole ||
+                                    selectedRole === user.role
+                                  }
+                                  className="rounded-lg bg-red-800 px-3 py-2 text-xs font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  {isUpdating ? "Saving..." : "Save"}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs font-medium text-stone-400">
+                                Protected account
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 text-stone-600">
+                            {formatDate(user.createdAt)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
 
             <p className="mt-4 text-xs leading-5 text-stone-500">
+              Admin accounts are protected. Only Customer and Vendor roles can be changed.
+            </p>
+
+            <p className="mt-1 text-xs leading-5 text-stone-500">
               Showing registered accounts returned by the server (up to 100).
             </p>
           </section>
