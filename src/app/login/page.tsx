@@ -128,6 +128,15 @@ export default function LoginPage() {
               required
               className="w-full rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700"
             />
+
+            <div className="mt-3 text-right">
+              <Link
+                href="/forgot-password"
+                className="text-sm font-semibold text-red-800 underline underline-offset-4 transition hover:text-red-950"
+              >
+                Forgot Password?
+              </Link>
+            </div>
           </div>
 
           {error && (

@@ -148,7 +148,6 @@ export default function CustomerDashboard() {
     }
   }, [router]);
 
-  // Schedule initial loading after the synchronous effect execution.
   useEffect(() => {
     let active = true;
 
@@ -173,7 +172,6 @@ export default function CustomerDashboard() {
   return (
     <main className="min-h-screen bg-[#faf7f2]">
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 md:grid-cols-[250px_1fr] md:px-8">
-
         <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-5 shadow-sm">
           <Link href="/" className="text-2xl font-black text-red-950">
             PizzaHub
@@ -318,7 +316,7 @@ export default function CustomerDashboard() {
                   No orders to show
                 </h3>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
-                  You haven t placed any orders yet. Explore our menu
+                  You haven&apos;t placed any orders yet. Explore our menu
                   and discover your next favorite pizza.
                 </p>
                 <Link
@@ -390,7 +388,9 @@ export default function CustomerDashboard() {
                         <p className="text-stone-600">
                           Payment:{" "}
                           <span className="font-semibold text-stone-800">
-                            {formatStatus(order.paymentMethod || "cash_on_delivery")}
+                            {formatStatus(
+                              order.paymentMethod || "cash_on_delivery"
+                            )}
                           </span>
                         </p>
                         <p className="text-stone-600">
@@ -406,13 +406,22 @@ export default function CustomerDashboard() {
                         )}
                       </div>
 
-                      <div className="text-right">
-                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
-                          Total Amount
-                        </p>
-                        <p className="mt-1 text-2xl font-black text-red-900">
-                          {formatCurrency(order.total ?? order.subtotal)}
-                        </p>
+                      <div className="flex flex-col items-end gap-3">
+                        <div className="text-right">
+                          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+                            Total Amount
+                          </p>
+                          <p className="mt-1 text-2xl font-black text-red-900">
+                            {formatCurrency(order.total ?? order.subtotal)}
+                          </p>
+                        </div>
+
+                        <Link
+                          href={`/dashboard/customer/orders/${order._id}`}
+                          className="inline-flex rounded-full bg-red-800 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-red-900"
+                        >
+                          View Details
+                        </Link>
                       </div>
                     </div>
                   </article>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ThemeToggle from "./ThemeToggle";
 import { authClient } from "../../lib/auth-client";
+import { useCart } from "../../context/CartContext";
 
 const links = [
   { label: "Home", href: "/" },
@@ -13,6 +14,7 @@ const links = [
 
 export default function Navbar() {
   const router = useRouter();
+  const { totalItems } = useCart();
 
   const { data: session, isPending } = authClient.useSession();
 
@@ -65,6 +67,17 @@ export default function Navbar() {
               {link.label}
             </Link>
           ))}
+
+          <Link
+            href="/cart"
+            className="relative flex items-center gap-2 text-sm font-bold text-red-800 transition hover:text-red-950"
+          >
+            <span>Cart</span>
+
+            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">
+              {totalItems}
+            </span>
+          </Link>
 
           {isPending ? (
             <span className="text-sm text-stone-500">

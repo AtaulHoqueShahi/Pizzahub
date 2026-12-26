@@ -43,6 +43,15 @@ type MenuReviewItem = {
   createdAt?: string;
 };
 
+type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  role: string;
+  createdAt: string | null;
+};
+
 type OrdersResponse = {
   success: boolean;
   message?: string;
@@ -54,6 +63,13 @@ type MenuResponse = {
   message?: string;
   total?: number;
   menuItems?: MenuReviewItem[];
+};
+
+type UsersResponse = {
+  success: boolean;
+  message?: string;
+  count?: number;
+  users?: AdminUser[];
 };
 
 const ORDER_STATUSES = [
@@ -77,7 +93,7 @@ function formatCurrency(amount: number) {
   return `$${Number(amount || 0).toFixed(2)}`;
 }
 
-function formatDate(value?: string) {
+function formatDate(value?: string | null) {
   if (!value) return "Date unavailable";
 
   const date = new Date(value);
@@ -102,17 +118,31 @@ function getStatusClass(status: string) {
   switch (status) {
     case "delivered":
       return "bg-emerald-100 text-emerald-800";
+
     case "cancelled":
     case "rejected":
       return "bg-red-100 text-red-800";
+
     case "out_for_delivery":
       return "bg-blue-100 text-blue-800";
+
     case "preparing":
     case "pending":
       return "bg-amber-100 text-amber-800";
+
     case "confirmed":
     case "approved":
       return "bg-emerald-100 text-emerald-800";
+
+    case "admin":
+      return "bg-purple-100 text-purple-800";
+
+    case "vendor":
+      return "bg-blue-100 text-blue-800";
+
+    case "customer":
+      return "bg-orange-100 text-orange-800";
+
     default:
       return "bg-stone-100 text-stone-700";
   }
@@ -138,6 +168,7 @@ export default function AdminDashboard() {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [pendingMenuItems, setPendingMenuItems] = useState<MenuReviewItem[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
 
   const [adminName, setAdminName] = useState("Administrator");
 
@@ -149,6 +180,7 @@ export default function AdminDashboard() {
   const [reviewingMenuId, setReviewingMenuId] = useState<string | null>(null);
 
   const [filter, setFilter] = useState("all");
+  const [userFilter, setUserFilter] = useState("all");
 
   // Load Admin dashboard data
   const loadDashboard = useCallback(async () => {
@@ -169,29 +201,43 @@ export default function AdminDashboard() {
 
       const token = await getAdminToken();
 
-      // Load orders and pending menu submissions together
-      const [ordersResponse, menuResponse] = await Promise.all([
-        fetch(`${API_URL}/api/orders/admin/all`, {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-        }),
+      // Load orders, pending menu and users together
+      const [ordersResponse, menuResponse, usersResponse] =
+        await Promise.all([
+          fetch(`${API_URL}/api/orders/admin/all`, {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          }),
 
-        fetch(`${API_URL}/api/admin/menu/pending`, {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-        }),
-      ]);
+          fetch(`${API_URL}/api/admin/menu/pending`, {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          }),
+
+          fetch(`${API_URL}/api/users/admin/all`, {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          }),
+        ]);
 
       const ordersResult: OrdersResponse = await ordersResponse.json();
       const menuResult: MenuResponse = await menuResponse.json();
+      const usersResult: UsersResponse = await usersResponse.json();
 
-      if (ordersResponse.status === 403 || menuResponse.status === 403) {
+      if (
+        ordersResponse.status === 403 ||
+        menuResponse.status === 403 ||
+        usersResponse.status === 403
+      ) {
         throw new Error(
           "Admin access required. Please verify your account role."
         );
@@ -209,8 +255,15 @@ export default function AdminDashboard() {
         );
       }
 
+      if (!usersResponse.ok || !usersResult.success) {
+        throw new Error(
+          usersResult.message || "Failed to load users."
+        );
+      }
+
       setOrders(ordersResult.orders || []);
       setPendingMenuItems(menuResult.menuItems || []);
+      setUsers(usersResult.users || []);
       setError("");
     } catch (err) {
       console.error("Admin dashboard error:", err);
@@ -225,7 +278,7 @@ export default function AdminDashboard() {
     }
   }, [router]);
 
-  // Defer initial loading until after the synchronous effect execution
+  // Defer initial loading until after synchronous effect execution
   useEffect(() => {
     let active = true;
 
@@ -361,7 +414,6 @@ export default function AdminDashboard() {
         );
       }
 
-      // Remove reviewed item from pending list
       setPendingMenuItems((previousItems) =>
         previousItems.filter((menuItem) => menuItem._id !== item._id)
       );
@@ -410,6 +462,15 @@ export default function AdminDashboard() {
 
     return orders.filter((order) => order.status === filter);
   }, [orders, filter]);
+
+  // Filter users by role
+  const filteredUsers = useMemo(() => {
+    if (userFilter === "all") {
+      return users;
+    }
+
+    return users.filter((user) => user.role === userFilter);
+  }, [users, userFilter]);
 
   return (
     <main className="min-h-screen bg-[#faf7f2]">
@@ -475,7 +536,7 @@ export default function AdminDashboard() {
               vendor menu submissions.
             </p>
 
-            <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
               {[
                 { label: "All Orders", value: statistics.total },
                 { label: "Pending Orders", value: statistics.pending },
@@ -483,6 +544,7 @@ export default function AdminDashboard() {
                 { label: "Delivered", value: statistics.delivered },
                 { label: "Cancelled", value: statistics.cancelled },
                 { label: "Pending Menu", value: pendingMenuItems.length },
+                { label: "Total Users", value: users.length },
               ].map((item) => (
                 <div
                   key={item.label}
@@ -683,7 +745,7 @@ export default function AdminDashboard() {
                               </p>
 
                               <p className="mt-1 text-sm text-stone-500">
-                                {item.quantity} × {formatCurrency(item.unitPrice)}
+                                {item.quantity} x {formatCurrency(item.unitPrice)}
                               </p>
                             </div>
 
@@ -909,21 +971,152 @@ export default function AdminDashboard() {
             )}
           </section>
 
-          {/* User Management Placeholder */}
+          {/* User Management */}
           <section
             id="users"
             className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
           >
-            <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
-              Platform accounts
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                  Platform accounts
+                </p>
 
-            <h2 className="mt-2 text-2xl font-black text-red-950">
-              Manage Users
-            </h2>
+                <h2 className="mt-2 text-2xl font-black text-red-950">
+                  Manage Users
+                </h2>
 
-            <p className="mt-3 text-sm text-stone-600">
-              User management tools will be connected in the next step.
+                <p className="mt-2 text-sm text-stone-500">
+                  View registered PizzaHub accounts and their roles.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-orange-50 px-5 py-3">
+                <p className="text-xs font-semibold text-stone-500">
+                  Total Users
+                </p>
+
+                <p className="mt-1 text-2xl font-black text-red-900">
+                  {loading ? "..." : users.length}
+                </p>
+              </div>
+            </div>
+
+            {/* User Filters */}
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <label
+                htmlFor="user-filter"
+                className="text-sm font-semibold text-stone-700"
+              >
+                Filter users:
+              </label>
+
+              <select
+                id="user-filter"
+                value={userFilter}
+                onChange={(event) => setUserFilter(event.target.value)}
+                className="rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-medium text-stone-700 outline-none focus:border-red-700"
+              >
+                <option value="all">All Users</option>
+                <option value="admin">Admins</option>
+                <option value="vendor">Vendors</option>
+                <option value="customer">Customers</option>
+              </select>
+
+              <span className="text-sm text-stone-500">
+                {filteredUsers.length} user(s)
+              </span>
+            </div>
+
+            {/* User Loading */}
+            {loading && (
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-10 text-center">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
+                <p className="mt-4 text-sm text-stone-600">
+                  Loading users...
+                </p>
+              </div>
+            )}
+
+            {/* Empty Users */}
+            {!loading && !error && filteredUsers.length === 0 && (
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
+                <h3 className="text-lg font-bold text-red-950">
+                  No users found
+                </h3>
+
+                <p className="mt-2 text-sm text-stone-600">
+                  No accounts match this filter.
+                </p>
+              </div>
+            )}
+
+            {/* User List */}
+            {!loading && !error && filteredUsers.length > 0 && (
+              <div className="mt-7 overflow-x-auto rounded-2xl border border-orange-100">
+                <table className="w-full min-w-[650px] text-left text-sm">
+                  <thead className="bg-[#fff4e5] text-stone-700">
+                    <tr>
+                      <th className="px-5 py-4 font-bold">User</th>
+                      <th className="px-5 py-4 font-bold">Email</th>
+                      <th className="px-5 py-4 font-bold">Role</th>
+                      <th className="px-5 py-4 font-bold">Joined</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-orange-100">
+                    {filteredUsers.map((user) => (
+                      <tr
+                        key={user.id}
+                        className="transition hover:bg-orange-50/50"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            {user.image ? (
+                              <img
+                                src={user.image}
+                                alt={user.name || "User"}
+                                className="h-10 w-10 rounded-full border border-orange-100 object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-red-900">
+                                {(user.name || user.email || "U")
+                                  .charAt(0)
+                                  .toUpperCase()}
+                              </div>
+                            )}
+
+                            <span className="font-bold text-stone-800">
+                              {user.name || "Unnamed User"}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="px-5 py-4 text-stone-600">
+                          {user.email}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(user.role)}`}
+                          >
+                            {formatStatus(user.role)}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-stone-600">
+                          {formatDate(user.createdAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <p className="mt-4 text-xs leading-5 text-stone-500">
+              Showing registered accounts returned by the server (up to 100).
             </p>
           </section>
 

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import PizzaImage from "../components/PizzaImage";
+import AddToCartButton from "../components/AddToCartButton";
 import API_URL from "../../lib/api";
 
 type Pizza = {
@@ -22,8 +23,12 @@ type MenuProps = {
 };
 
 async function MenuList({ searchParams }: MenuProps) {
-  const { search = "", category = "", location = "", sort = "" } =
-    await searchParams;
+  const {
+    search = "",
+    category = "",
+    location = "",
+    sort = "",
+  } = await searchParams;
 
   const params = new URLSearchParams();
 
@@ -112,7 +117,8 @@ async function MenuList({ searchParams }: MenuProps) {
       </form>
 
       <p className="mb-5 text-sm text-stone-600">
-        Showing {pizzas.length} {pizzas.length === 1 ? "item" : "items"}
+        Showing {pizzas.length}{" "}
+        {pizzas.length === 1 ? "item" : "items"}
       </p>
 
       {pizzas.length === 0 ? (
@@ -120,9 +126,11 @@ async function MenuList({ searchParams }: MenuProps) {
           <h2 className="text-xl font-bold text-red-950">
             No pizzas found
           </h2>
+
           <p className="mt-2 text-stone-600">
             Try another search or clear your filters.
           </p>
+
           <Link
             href="/menu"
             className="mt-5 inline-block font-bold text-red-800 underline underline-offset-4"
@@ -168,6 +176,8 @@ async function MenuList({ searchParams }: MenuProps) {
                 >
                   View pizza
                 </Link>
+
+                <AddToCartButton pizza={pizza} />
               </div>
             </article>
           ))}

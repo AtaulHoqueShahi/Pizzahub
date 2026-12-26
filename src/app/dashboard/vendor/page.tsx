@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -8,6 +7,7 @@ import {
   useMemo,
   useState,
   type FormEvent,
+  type ChangeEvent,
 } from "react";
 import { useRouter } from "next/navigation";
 
@@ -22,6 +22,7 @@ type MenuItem = {
   location: string;
   description: string;
   ingredients: string[];
+  imageUrl?: string;
   status: string;
   createdAt?: string;
 };
@@ -64,6 +65,32 @@ type VendorOrdersResponse = {
   };
 };
 
+type VendorSubscription = {
+  status?: string;
+  currentPeriodEnd?: number | null;
+  stripeSubscriptionId?: string;
+};
+
+type SubscriptionResponse = {
+  success: boolean;
+  message?: string;
+  isPremium?: boolean;
+  subscription?: VendorSubscription | null;
+};
+
+type CheckoutSessionResponse = {
+  success: boolean;
+  message?: string;
+  checkoutUrl?: string;
+};
+
+type ImageUploadResponse = {
+  success: boolean;
+  message?: string;
+  imageUrl?: string;
+  displayUrl?: string;
+};
+
 type MenuForm = {
   itemName: string;
   category: string;
@@ -71,6 +98,7 @@ type MenuForm = {
   location: string;
   description: string;
   ingredients: string;
+  imageUrl: string;
 };
 
 const EMPTY_FORM: MenuForm = {
@@ -80,6 +108,7 @@ const EMPTY_FORM: MenuForm = {
   location: "",
   description: "",
   ingredients: "",
+  imageUrl: "",
 };
 
 const VENDOR_ITEM_STATUSES = [
@@ -118,6 +147,14 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
+function formatSubscriptionDate(timestamp?: number | null) {
+  if (!timestamp) return "Not available";
+
+  return formatDate(
+    new Date(timestamp * 1000).toISOString()
+  );
+}
+
 function formatStatus(status: string) {
   return status.replace(/_/g, " ").replace(/\b\w/g, (char) =>
     char.toUpperCase()
@@ -128,13 +165,17 @@ function getStatusClass(status: string) {
   switch (status.toLowerCase()) {
     case "approved":
     case "delivered":
+    case "active":
+    case "trialing":
       return "bg-emerald-100 text-emerald-800";
 
     case "rejected":
     case "cancelled":
+    case "unpaid":
       return "bg-red-100 text-red-800";
 
     case "pending":
+    case "incomplete":
       return "bg-amber-100 text-amber-800";
 
     case "preparing":
@@ -188,6 +229,25 @@ export default function VendorDashboard() {
   const [form, setForm] = useState<MenuForm>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+
+  // ==========================================
+  // IMAGE UPLOAD STATES
+  // ==========================================
+
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+
+  // ==========================================
+  // PREMIUM SUBSCRIPTION STATES
+  // ==========================================
+
+  const [subscription, setSubscription] =
+    useState<VendorSubscription | null>(null);
+
+  const [isPremium, setIsPremium] = useState(false);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(true);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [subscriptionError, setSubscriptionError] = useState("");
 
   // ==========================================
   // LOAD VENDOR MENU
@@ -288,6 +348,109 @@ export default function VendorDashboard() {
   }, []);
 
   // ==========================================
+  // LOAD VENDOR SUBSCRIPTION STATUS
+  // ==========================================
+
+  const loadSubscription = useCallback(async () => {
+    try {
+      setSubscriptionError("");
+
+      const token = await getVendorToken();
+
+      const response = await fetch(
+        `${API_URL}/api/vendor/subscription/status`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      const result: SubscriptionResponse = await response.json();
+
+      if (response.status === 403) {
+        throw new Error("Vendor access required.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to load subscription status."
+        );
+      }
+
+      setSubscription(result.subscription || null);
+      setIsPremium(result.isPremium === true);
+    } catch (err) {
+      console.error("Subscription status error:", err);
+
+      setSubscriptionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load subscription status."
+      );
+    } finally {
+      setSubscriptionLoading(false);
+    }
+  }, []);
+
+  // ==========================================
+  // START STRIPE CHECKOUT
+  // ==========================================
+
+  const handleSubscribe = async () => {
+    try {
+      setCheckoutLoading(true);
+      setSubscriptionError("");
+      setNotice("");
+
+      const token = await getVendorToken();
+
+      const response = await fetch(
+        `${API_URL}/api/vendor/subscription/create-checkout-session`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+
+      const result: CheckoutSessionResponse =
+        await response.json();
+
+      if (response.status === 403) {
+        throw new Error("Only vendors can subscribe to Premium.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to start Premium checkout."
+        );
+      }
+
+      if (!result.checkoutUrl) {
+        throw new Error("Stripe checkout URL was not returned.");
+      }
+
+      window.location.assign(result.checkoutUrl);
+    } catch (err) {
+      console.error("Premium checkout error:", err);
+
+      setSubscriptionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to start Premium checkout."
+      );
+
+      setCheckoutLoading(false);
+    }
+  };
+
+  // ==========================================
   // INITIAL DATA LOADING
   // ==========================================
 
@@ -295,16 +458,50 @@ export default function VendorDashboard() {
     let active = true;
 
     Promise.resolve().then(() => {
-      if (active) {
-        void loadMenu();
-        void loadOrders();
+      if (!active) return;
+
+      void loadMenu();
+      void loadOrders();
+      void loadSubscription();
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [loadMenu, loadOrders, loadSubscription]);
+
+  // ==========================================
+  // HANDLE STRIPE RETURN URL
+  // ==========================================
+
+  useEffect(() => {
+    let active = true;
+
+    Promise.resolve().then(() => {
+      if (!active) return;
+
+      const params = new URLSearchParams(window.location.search);
+      const checkoutStatus = params.get("subscription");
+
+      if (checkoutStatus === "success") {
+        setNotice(
+          "Checkout completed. Your Premium status will update after Stripe confirms the subscription."
+        );
+
+        void loadSubscription();
+      }
+
+      if (checkoutStatus === "cancelled") {
+        setSubscriptionError(
+          "Premium checkout was cancelled. No subscription was activated."
+        );
       }
     });
 
     return () => {
       active = false;
     };
-  }, [loadMenu, loadOrders]);
+  }, [loadSubscription]);
 
   // ==========================================
   // DASHBOARD STATISTICS
@@ -348,6 +545,54 @@ export default function VendorDashboard() {
   }, [menuItems, orders]);
 
   // ==========================================
+  // IMAGE SELECTION AND PREVIEW
+  // ==========================================
+
+  const handleImageChange = (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Only JPG, PNG and WEBP images are allowed.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image size must not exceed 5MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    setSelectedImage(file);
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setImagePreview(reader.result);
+      }
+    };
+
+    reader.onerror = () => {
+      setError("Could not preview this image.");
+    };
+
+    reader.readAsDataURL(file);
+  };
+
+  // ==========================================
   // MENU FORM
   // ==========================================
 
@@ -365,7 +610,48 @@ export default function VendorDashboard() {
     setForm(EMPTY_FORM);
     setEditingId(null);
     setShowForm(false);
+    setSelectedImage(null);
+    setImagePreview("");
   };
+
+  // ==========================================
+  // UPLOAD IMAGE TO IMGBB
+  // ==========================================
+
+  const uploadMenuImage = async (
+    file: File,
+    token: string
+  ): Promise<string> => {
+    const formData = new FormData();
+
+    formData.append("image", file);
+
+    const response = await fetch(
+      `${API_URL}/api/vendor/upload-image`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+        cache: "no-store",
+      }
+    );
+
+    const result: ImageUploadResponse = await response.json();
+
+    if (!response.ok || !result.success || !result.imageUrl) {
+      throw new Error(
+        result.message || "Failed to upload pizza image."
+      );
+    }
+
+    return result.imageUrl;
+  };
+
+  // ==========================================
+  // ADD / EDIT MENU ITEM
+  // ==========================================
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
@@ -382,6 +668,20 @@ export default function VendorDashboard() {
         .map((item) => item.trim())
         .filter(Boolean);
 
+      const token = await getVendorToken();
+
+      let finalImageUrl = form.imageUrl;
+
+      // Upload selected image before saving menu item.
+      if (selectedImage) {
+        setNotice("Uploading pizza image...");
+
+        finalImageUrl = await uploadMenuImage(
+          selectedImage,
+          token
+        );
+      }
+
       const payload = {
         itemName: form.itemName.trim(),
         category: form.category.trim(),
@@ -389,9 +689,8 @@ export default function VendorDashboard() {
         location: form.location.trim(),
         description: form.description.trim(),
         ingredients,
+        imageUrl: finalImageUrl,
       };
-
-      const token = await getVendorToken();
 
       const endpoint = editingId
         ? `${API_URL}/api/vendor/menu/${editingId}`
@@ -433,16 +732,25 @@ export default function VendorDashboard() {
           ? err.message
           : "Failed to save menu item."
       );
+
+      setNotice("");
     } finally {
       setSaving(false);
     }
   };
+
+  // ==========================================
+  // EDIT MENU ITEM
+  // ==========================================
 
   const handleEdit = (item: MenuItem) => {
     setEditingId(item._id);
     setShowForm(true);
     setNotice("");
     setError("");
+    setSelectedImage(null);
+
+    setImagePreview(item.imageUrl || "");
 
     setForm({
       itemName: item.itemName,
@@ -451,12 +759,17 @@ export default function VendorDashboard() {
       location: item.location,
       description: item.description,
       ingredients: item.ingredients.join("\n"),
+      imageUrl: item.imageUrl || "",
     });
 
     document
       .getElementById("menu-form")
       ?.scrollIntoView({ behavior: "smooth" });
   };
+
+  // ==========================================
+  // DELETE MENU ITEM
+  // ==========================================
 
   const handleDelete = async (item: MenuItem) => {
     const confirmed = window.confirm(
@@ -558,7 +871,6 @@ export default function VendorDashboard() {
         );
       }
 
-      // Update only this vendor's returned order.
       setOrders((previous) =>
         previous.map((previousOrder) =>
           previousOrder._id === order._id
@@ -600,12 +912,25 @@ export default function VendorDashboard() {
   const handleRefresh = () => {
     setLoading(true);
     setOrdersLoading(true);
+    setSubscriptionLoading(true);
+
     setError("");
     setNotice("");
+    setSubscriptionError("");
 
     void loadMenu();
     void loadOrders();
+    void loadSubscription();
   };
+
+  const handleRefreshSubscription = () => {
+    setSubscriptionLoading(true);
+    void loadSubscription();
+  };
+
+  // ==========================================
+  // UI
+  // ==========================================
 
   return (
     <main className="min-h-screen bg-[#faf7f2]">
@@ -717,7 +1042,7 @@ export default function VendorDashboard() {
             </div>
           )}
 
-          {/* Menu Management */}
+          {/* MENU MANAGEMENT */}
           <section
             id="menu-items"
             className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
@@ -733,7 +1058,7 @@ export default function VendorDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  Add, edit and manage your restaurant s pizzas.
+                  Add, edit and manage your restaurant's pizzas.
                 </p>
               </div>
 
@@ -777,6 +1102,7 @@ export default function VendorDashboard() {
                   <button
                     type="button"
                     onClick={resetForm}
+                    disabled={saving}
                     className="text-sm font-semibold text-stone-500 hover:text-red-800"
                   >
                     Cancel
@@ -784,8 +1110,13 @@ export default function VendorDashboard() {
                 </div>
 
                 <div className="mt-6 grid gap-5 sm:grid-cols-2">
+
+                  {/* Pizza Name */}
                   <div>
-                    <label htmlFor="itemName" className="mb-2 block text-sm font-semibold text-stone-700">
+                    <label
+                      htmlFor="itemName"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
                       Pizza Name
                     </label>
 
@@ -801,8 +1132,12 @@ export default function VendorDashboard() {
                     />
                   </div>
 
+                  {/* Category */}
                   <div>
-                    <label htmlFor="category" className="mb-2 block text-sm font-semibold text-stone-700">
+                    <label
+                      htmlFor="category"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
                       Category
                     </label>
 
@@ -822,8 +1157,12 @@ export default function VendorDashboard() {
                     </select>
                   </div>
 
+                  {/* Price */}
                   <div>
-                    <label htmlFor="price" className="mb-2 block text-sm font-semibold text-stone-700">
+                    <label
+                      htmlFor="price"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
                       Price (USD)
                     </label>
 
@@ -841,8 +1180,12 @@ export default function VendorDashboard() {
                     />
                   </div>
 
+                  {/* Location */}
                   <div>
-                    <label htmlFor="location" className="mb-2 block text-sm font-semibold text-stone-700">
+                    <label
+                      htmlFor="location"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
                       Restaurant Location
                     </label>
 
@@ -858,8 +1201,12 @@ export default function VendorDashboard() {
                     />
                   </div>
 
+                  {/* Description */}
                   <div className="sm:col-span-2">
-                    <label htmlFor="description" className="mb-2 block text-sm font-semibold text-stone-700">
+                    <label
+                      htmlFor="description"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
                       Description
                     </label>
 
@@ -876,8 +1223,65 @@ export default function VendorDashboard() {
                     />
                   </div>
 
+                  {/* IMAGE UPLOAD */}
                   <div className="sm:col-span-2">
-                    <label htmlFor="ingredients" className="mb-2 block text-sm font-semibold text-stone-700">
+                    <label
+                      htmlFor="pizzaImage"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
+                      Pizza Image
+                    </label>
+
+                    <input
+                      id="pizzaImage"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleImageChange}
+                      disabled={saving}
+                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm outline-none file:mr-4 file:rounded-lg file:border-0 file:bg-orange-100 file:px-4 file:py-2 file:font-bold file:text-red-800 hover:file:bg-orange-200"
+                    />
+
+                    <p className="mt-2 text-xs text-stone-500">
+                      JPG, PNG or WEBP. Maximum image size: 5MB.
+                      Image is uploaded to ImgBB when you submit the pizza.
+                    </p>
+
+                    {/* Image Preview */}
+                    {imagePreview && (
+                      <div className="mt-5 max-w-sm">
+                        <p className="mb-2 text-sm font-semibold text-stone-700">
+                          Image Preview
+                        </p>
+
+                        <div className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
+                          <img
+                            src={imagePreview}
+                            alt="Pizza preview"
+                            className="h-56 w-full object-cover"
+                          />
+                        </div>
+
+                        {selectedImage && (
+                          <p className="mt-2 text-xs font-medium text-emerald-700">
+                            New image selected. It will be uploaded on submit.
+                          </p>
+                        )}
+
+                        {!selectedImage && form.imageUrl && (
+                          <p className="mt-2 text-xs text-stone-500">
+                            Existing image. Choose another file to replace it.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Ingredients */}
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="ingredients"
+                      className="mb-2 block text-sm font-semibold text-stone-700"
+                    >
                       Ingredients
                     </label>
 
@@ -897,6 +1301,7 @@ export default function VendorDashboard() {
                   </div>
                 </div>
 
+                {/* Form Buttons */}
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button
                     type="submit"
@@ -904,7 +1309,9 @@ export default function VendorDashboard() {
                     className="rounded-xl bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900 disabled:opacity-50"
                   >
                     {saving
-                      ? "Saving..."
+                      ? selectedImage
+                        ? "Uploading & Saving..."
+                        : "Saving..."
                       : editingId
                         ? "Update Pizza"
                         : "Submit Pizza"}
@@ -914,7 +1321,7 @@ export default function VendorDashboard() {
                     type="button"
                     onClick={resetForm}
                     disabled={saving}
-                    className="rounded-xl border border-orange-200 px-6 py-3 font-semibold text-stone-700 hover:bg-orange-50"
+                    className="rounded-xl border border-orange-200 px-6 py-3 font-semibold text-stone-700 hover:bg-orange-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -950,7 +1357,10 @@ export default function VendorDashboard() {
 
                 <button
                   type="button"
-                  onClick={() => setShowForm(true)}
+                  onClick={() => {
+                    resetForm();
+                    setShowForm(true);
+                  }}
                   className="mt-5 rounded-xl bg-red-800 px-5 py-3 text-sm font-bold text-white hover:bg-red-900"
                 >
                   Add Your First Pizza
@@ -966,13 +1376,22 @@ export default function VendorDashboard() {
                     key={item._id}
                     className="flex flex-col rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-100 text-xl">
-                        🍕
-                      </div>
+                    {/* Pizza Image */}
+                    <div className="relative h-44 overflow-hidden rounded-xl bg-orange-100">
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.itemName}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-5xl">
+                          🍕
+                        </div>
+                      )}
 
                       <span
-                        className={`rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(item.status)}`}
+                        className={`absolute right-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(item.status)}`}
                       >
                         {formatStatus(item.status)}
                       </span>
@@ -1047,7 +1466,7 @@ export default function VendorDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  View orders containing your restaurant s pizzas and
+                  View orders containing your restaurant's pizzas and
                   manage their preparation status.
                 </p>
               </div>
@@ -1103,7 +1522,6 @@ export default function VendorDashboard() {
                     key={order._id}
                     className="rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
                   >
-                    {/* Order Header */}
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
@@ -1153,7 +1571,7 @@ export default function VendorDashboard() {
                       </div>
                     </div>
 
-                    {/* Vendor's Order Items */}
+                    {/* Vendor Order Items */}
                     <div className="mt-5">
                       <h4 className="text-sm font-bold text-red-950">
                         Your Pizza Items
@@ -1249,23 +1667,171 @@ export default function VendorDashboard() {
             )}
           </section>
 
-          {/* Subscription */}
+          {/* PREMIUM SUBSCRIPTION */}
           <section
             id="subscription"
-            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm"
+            className="mt-6 overflow-hidden rounded-3xl border border-orange-200 bg-white shadow-sm"
           >
-            <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
-              Plan information
-            </p>
+            <div className="bg-gradient-to-r from-red-950 to-red-800 p-6 text-white md:p-8">
+              <p className="text-sm font-bold uppercase tracking-widest text-orange-200">
+                Grow your restaurant
+              </p>
 
-            <h2 className="mt-2 text-xl font-black text-red-950">
-              Subscription
-            </h2>
+              <h2 className="mt-2 text-2xl font-black md:text-3xl">
+                PizzaHub Premium
+              </h2>
 
-            <p className="mt-3 text-sm leading-6 text-stone-600">
-              Vendor subscription plans and payment features will be
-              connected in a later step.
-            </p>
+              <p className="mt-3 max-w-xl text-sm leading-6 text-red-100">
+                Unlock premium restaurant features and take your
+                business to the next level.
+              </p>
+            </div>
+
+            <div className="p-6 md:p-8">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-stone-500">
+                    Premium monthly plan
+                  </p>
+
+                  <div className="mt-2 flex items-baseline gap-2">
+                    <span className="text-4xl font-black text-red-950">
+                      $9.99
+                    </span>
+
+                    <span className="text-sm text-stone-500">
+                      / month
+                    </span>
+                  </div>
+                </div>
+
+                <span className="rounded-full bg-orange-100 px-4 py-2 text-sm font-bold text-orange-800">
+                  Premium Plan
+                </span>
+              </div>
+
+              <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                {[
+                  "Premium restaurant visibility",
+                  "Advanced restaurant analytics",
+                  "Priority listing opportunities",
+                  "Premium vendor badge",
+                ].map((feature) => (
+                  <div
+                    key={feature}
+                    className="flex items-center gap-3 rounded-xl bg-[#fffaf3] p-4"
+                  >
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700">
+                      ✓
+                    </span>
+
+                    <span className="text-sm font-semibold text-stone-700">
+                      {feature}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Subscription Status */}
+              <div className="mt-7 rounded-2xl border border-orange-200 bg-[#fffaf3] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-bold text-red-950">
+                    Subscription Status
+                  </h3>
+
+                  <button
+                    type="button"
+                    onClick={handleRefreshSubscription}
+                    disabled={subscriptionLoading}
+                    className="rounded-full border border-orange-200 px-4 py-2 text-xs font-bold text-red-800 hover:bg-orange-100 disabled:opacity-50"
+                  >
+                    {subscriptionLoading ? "Checking..." : "Refresh Status"}
+                  </button>
+                </div>
+
+                {subscriptionLoading ? (
+                  <p className="mt-4 text-sm text-stone-500">
+                    Checking your subscription...
+                  </p>
+                ) : (
+                  <div className="mt-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span
+                        className={`rounded-full px-4 py-2 text-sm font-bold ${
+                          isPremium
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-stone-100 text-stone-700"
+                        }`}
+                      >
+                        {isPremium
+                          ? "Premium Active"
+                          : subscription?.status
+                            ? formatStatus(subscription.status)
+                            : "Free Plan"}
+                      </span>
+
+                      {isPremium && (
+                        <span className="text-sm font-semibold text-emerald-700">
+                          Your Premium subscription is active.
+                        </span>
+                      )}
+                    </div>
+
+                    {subscription?.currentPeriodEnd && (
+                      <p className="mt-3 text-sm text-stone-600">
+                        Current period ends:{" "}
+                        <span className="font-semibold text-stone-800">
+                          {formatSubscriptionDate(
+                            subscription.currentPeriodEnd
+                          )}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {subscriptionError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                  >
+                    {subscriptionError}
+                  </div>
+                )}
+
+                {!isPremium && (
+                  <div className="mt-6 border-t border-orange-200 pt-5">
+                    <h4 className="font-bold text-red-950">
+                      Upgrade to Premium
+                    </h4>
+
+                    <p className="mt-2 text-sm leading-6 text-stone-600">
+                      Your Premium status will only activate after
+                      the server verifies the subscription with Stripe.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleSubscribe()}
+                      disabled={checkoutLoading || subscriptionLoading}
+                      className="mt-5 w-full rounded-xl bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                    >
+                      {checkoutLoading
+                        ? "Preparing Checkout..."
+                        : "Subscribe for $9.99 / Month"}
+                    </button>
+                  </div>
+                )}
+
+                {isPremium && (
+                  <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                    <p className="text-sm font-bold text-emerald-800">
+                      Premium features are enabled for your account.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
           </section>
         </div>
       </div>
