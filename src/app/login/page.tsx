@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -14,6 +13,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -69,6 +69,33 @@ export default function LoginPage() {
     }
   };
 
+  // Google Login
+  const handleGoogleLogin = async () => {
+    setError("");
+    setGoogleLoading(true);
+
+    try {
+      const { error: socialError } =
+        await authClient.signIn.social({
+          provider: "google",
+          callbackURL: "/auth/callback",
+          errorCallbackURL: "/login",
+        });
+
+      if (socialError) {
+        setError(
+          socialError.message || "Google login failed. Please try again."
+        );
+        setGoogleLoading(false);
+      }
+    } catch (err) {
+      console.error("Google login error:", err);
+
+      setError("Unable to start Google login. Please try again.");
+      setGoogleLoading(false);
+    }
+  };
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-5 py-12">
       <section className="w-full max-w-md rounded-3xl border border-orange-100 bg-white p-7 shadow-lg sm:p-9">
@@ -89,6 +116,7 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {/* Email and Password Login */}
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label
@@ -150,12 +178,61 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="w-full rounded-xl bg-red-800 px-5 py-3.5 font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? "Logging in..." : "Login"}
           </button>
         </form>
+
+        {/* Divider */}
+        <div className="my-6 flex items-center gap-4">
+          <div className="h-px flex-1 bg-orange-100" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+            Or continue with
+          </span>
+          <div className="h-px flex-1 bg-orange-100" />
+        </div>
+
+        {/* Google Login */}
+        <button
+          type="button"
+          onClick={() => void handleGoogleLogin()}
+          disabled={loading || googleLoading}
+          className="flex w-full items-center justify-center gap-3 rounded-xl border border-orange-200 bg-white px-5 py-3.5 font-bold text-stone-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {googleLoading ? (
+            <span>Redirecting to Google...</span>
+          ) : (
+            <>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 48 48"
+                aria-hidden="true"
+              >
+                <path
+                  fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.42 37.85 46.98 31.8 46.98 24.55Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M10.53 28.59A14.5 14.5 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
+                />
+              </svg>
+
+              <span>Continue with Google</span>
+            </>
+          )}
+        </button>
 
         <p className="mt-7 text-center text-sm text-stone-600">
           Don&apos;t have an account?{" "}
