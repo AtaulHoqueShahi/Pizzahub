@@ -1,8 +1,8 @@
-
 "use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
 import ThemeToggle from "./ThemeToggle";
 import { authClient } from "../../lib/auth-client";
 import { useCart } from "../../context/CartContext";
@@ -18,8 +18,10 @@ export default function Navbar() {
 
   const { data: session, isPending } = authClient.useSession();
 
+  const user = session?.user;
+
   const role = (
-    session?.user as { role?: string } | undefined
+    user as { role?: string } | undefined
   )?.role;
 
   const dashboard =
@@ -28,6 +30,11 @@ export default function Navbar() {
       : role === "vendor"
         ? { label: "Vendor Dashboard", href: "/dashboard/vendor" }
         : { label: "Customer Dashboard", href: "/dashboard/customer" };
+
+  const userName =
+    user?.name || user?.email || "User";
+
+  const userImage = user?.image;
 
   const handleSignOut = async () => {
     try {
@@ -83,11 +90,27 @@ export default function Navbar() {
             <span className="text-sm text-stone-500">
               Checking...
             </span>
-          ) : session?.user ? (
+          ) : user ? (
             <>
-              <span className="text-sm font-semibold text-stone-700">
-                Hi, {session.user.name}
-              </span>
+              {/* User Profile */}
+              <div className="flex items-center gap-2">
+                {userImage ? (
+                  <img
+                    src={userImage}
+                    alt={`${userName}'s profile`}
+                    referrerPolicy="no-referrer"
+                    className="h-9 w-9 rounded-full border-2 border-orange-200 object-cover"
+                  />
+                ) : (
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-100 font-bold text-red-900">
+                    {userName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+
+                <span className="max-w-36 truncate text-sm font-semibold text-stone-700">
+                  Hi, {userName}
+                </span>
+              </div>
 
               <Link
                 href={dashboard.href}
