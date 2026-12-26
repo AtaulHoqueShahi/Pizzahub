@@ -668,7 +668,7 @@ export default function AdminDashboard() {
               {[
                 { label: "All Orders", value: statistics.total },
                 { label: "Pending Orders", value: statistics.pending },
-                { label: "Preparing", value: statistics.preparing },
+{ label: "Confirmed / Preparing", value: statistics.preparing },
                 { label: "Delivered", value: statistics.delivered },
                 { label: "Cancelled", value: statistics.cancelled },
                 { label: "Pending Menu", value: pendingMenuItems.length },
