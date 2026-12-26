@@ -1238,6 +1238,7 @@ export default function VendorDashboard() {
                       accept="image/jpeg,image/png,image/webp"
                       onChange={handleImageChange}
                       disabled={saving}
+                      required={!editingId && !form.imageUrl}
                       className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm outline-none file:mr-4 file:rounded-lg file:border-0 file:bg-orange-100 file:px-4 file:py-2 file:font-bold file:text-red-800 hover:file:bg-orange-200"
                     />
 
