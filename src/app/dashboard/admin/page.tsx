@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -183,6 +182,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
 
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [reviewingMenuId, setReviewingMenuId] = useState<string | null>(null);
@@ -330,6 +330,42 @@ export default function AdminDashboard() {
     setError("");
     setNotice("");
     void loadDashboard();
+  };
+
+  // Link Google to the currently authenticated Admin account.
+  const handleGoogleLink = async () => {
+    if (linkingGoogle) return;
+
+    try {
+      setLinkingGoogle(true);
+      setError("");
+      setNotice("");
+
+      const result = await authClient.linkSocial({
+        provider: "google",
+        callbackURL: "/dashboard/admin",
+      });
+
+      if (result.error) {
+        throw new Error(
+          result.error.message || "Unable to start Google account linking."
+        );
+      }
+
+      setNotice(
+        "Google account connection started. Complete the Google sign-in and return to the Admin Dashboard."
+      );
+    } catch (err) {
+      console.error("Google account linking error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to connect the Google account."
+      );
+
+      setLinkingGoogle(false);
+    }
   };
 
   // Update customer order status
@@ -664,11 +700,35 @@ export default function AdminDashboard() {
               vendor menu submissions.
             </p>
 
+            {/* Google Account Linking */}
+            <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-orange-200 bg-white/80 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="max-w-2xl">
+                <h2 className="font-bold text-red-950">
+                  Connect Google Sign-In
+                </h2>
+
+                <p className="mt-1 text-sm leading-6 text-stone-600">
+                  You are already signed in to this Admin account. Connect the
+                  Google account that uses the same email address. Keep this
+                  session active until Google sends you back here.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleGoogleLink()}
+                disabled={linkingGoogle || loading}
+                className="shrink-0 rounded-xl bg-red-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {linkingGoogle ? "Connecting..." : "Connect Google Account"}
+              </button>
+            </div>
+
             <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
               {[
                 { label: "All Orders", value: statistics.total },
                 { label: "Pending Orders", value: statistics.pending },
-{ label: "Confirmed / Preparing", value: statistics.preparing },
+                { label: "Confirmed / Preparing", value: statistics.preparing },
                 { label: "Delivered", value: statistics.delivered },
                 { label: "Cancelled", value: statistics.cancelled },
                 { label: "Pending Menu", value: pendingMenuItems.length },
