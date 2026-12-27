@@ -234,16 +234,97 @@ function getStatusClass(status: string) {
   }
 }
 
+// =====================================================
+// JWT SUBJECT HELPER
+// =====================================================
+
+function getAdminJwtSubject(token: string): string | null {
+  try {
+    const payloadPart = token.split(".")[1];
+
+    if (!payloadPart) {
+      return null;
+    }
+
+    const base64 = payloadPart
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const padded = base64.padEnd(
+      Math.ceil(base64.length / 4) * 4,
+      "="
+    );
+
+    const binary = window.atob(padded);
+
+    const bytes = Uint8Array.from(
+      binary,
+      (character) => character.charCodeAt(0)
+    );
+
+    const payload = JSON.parse(
+      new TextDecoder().decode(bytes)
+    ) as { sub?: string };
+
+    return typeof payload.sub === "string"
+      ? payload.sub
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// =====================================================
+// ADMIN AUTHENTICATION TOKEN
+// =====================================================
+
 async function getAdminToken(): Promise<string> {
-  const response = await fetch("/api/auth/token", {
-    credentials: "include",
-    cache: "no-store",
-  });
+  // Step 1: Get the current session.
+  const sessionResult = await authClient.getSession();
 
-  const data = await response.json();
+  if (
+    sessionResult.error ||
+    !sessionResult.data?.user
+  ) {
+    throw new Error(
+      "Your session could not be verified. Please log in again."
+    );
+  }
 
-  if (!response.ok || !data.token) {
-    throw new Error("Unable to retrieve authentication token.");
+  const sessionUser = sessionResult.data.user;
+
+  // Step 2: Check the current account role.
+  const role = (
+    sessionUser as typeof sessionUser & {
+      role?: string;
+    }
+  ).role;
+
+  if (role !== "admin") {
+    throw new Error(
+      "Admin access required. Your current account is not an Admin."
+    );
+  }
+
+  // Step 3: Get JWT from Better Auth.
+  const { data, error } = await authClient.token();
+
+  if (error || !data?.token) {
+    throw new Error(
+      "Unable to retrieve authentication token."
+    );
+  }
+
+  // Step 4: Compare JWT subject with session user ID.
+  const tokenSubject = getAdminJwtSubject(data.token);
+
+  if (
+    !tokenSubject ||
+    tokenSubject !== sessionUser.id
+  ) {
+    throw new Error(
+      "Your session and authentication token do not match. Please log out and sign in again."
+    );
   }
 
   return data.token;
@@ -358,13 +439,22 @@ export default function AdminDashboard() {
         return;
       }
 
-      const user = sessionResult.data.user as {
+      const sessionUser = sessionResult.data.user as {
+        id: string;
         name?: string;
         email?: string;
+        role?: string;
       };
 
+      if (sessionUser.role !== "admin") {
+        router.replace("/");
+        return;
+      }
+
       setAdminName(
-        user.name || user.email || "Administrator"
+        sessionUser.name ||
+          sessionUser.email ||
+          "Administrator"
       );
 
       const token = await getAdminToken();
@@ -440,7 +530,8 @@ export default function AdminDashboard() {
       }
 
       // Fetch all remaining order pages if necessary.
-      const totalPages = ordersResult.pagination?.totalPages || 1;
+      const totalPages =
+        ordersResult.pagination?.totalPages || 1;
 
       let allOrders = ordersResult.orders || [];
 
@@ -459,11 +550,13 @@ export default function AdminDashboard() {
 
         const remainingResults = await Promise.all(
           remainingResponses.map(async (response) => {
-            const result: OrdersResponse = await response.json();
+            const result: OrdersResponse =
+              await response.json();
 
             if (!response.ok || !result.success) {
               throw new Error(
-                result.message || "Failed to load additional orders."
+                result.message ||
+                  "Failed to load additional orders."
               );
             }
 
@@ -687,7 +780,6 @@ export default function AdminDashboard() {
         );
       }
 
-      // Use the server response as the source of truth.
       setOrders((previousOrders) =>
         previousOrders.map((order) =>
           order._id === orderId
@@ -847,7 +939,8 @@ export default function AdminDashboard() {
         }
       );
 
-      const result: RoleUpdateResponse = await response.json();
+      const result: RoleUpdateResponse =
+        await response.json();
 
       if (response.status === 403) {
         throw new Error(
