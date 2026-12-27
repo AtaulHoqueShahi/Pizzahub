@@ -13,6 +13,12 @@ type Pizza = {
   location: string;
 };
 
+type MenuApiResponse = {
+  success?: boolean;
+  menuItems?: Pizza[];
+  total?: number;
+};
+
 type MenuProps = {
   searchParams: Promise<{
     search?: string;
@@ -37,7 +43,7 @@ async function MenuList({ searchParams }: MenuProps) {
   if (location) params.set("location", location);
   if (sort) params.set("sort", sort);
 
-  let pizzas: Pizza[];
+  let pizzas: Pizza[] = [];
 
   try {
     const response = await fetch(
@@ -46,6 +52,12 @@ async function MenuList({ searchParams }: MenuProps) {
     );
 
     if (!response.ok) {
+      console.error(
+        "Menu API failed:",
+        response.status,
+        response.statusText
+      );
+
       return (
         <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
           Could not load the menu. Please try again later.
@@ -53,8 +65,30 @@ async function MenuList({ searchParams }: MenuProps) {
       );
     }
 
-    pizzas = await response.json();
-  } catch {
+    const data: unknown = await response.json();
+
+    // Support both direct array and current backend response.
+    if (Array.isArray(data)) {
+      pizzas = data as Pizza[];
+    } else if (
+      data !== null &&
+      typeof data === "object" &&
+      "menuItems" in data &&
+      Array.isArray((data as MenuApiResponse).menuItems)
+    ) {
+      pizzas = (data as MenuApiResponse).menuItems!;
+    } else {
+      console.error("Invalid menu API response:", data);
+
+      return (
+        <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
+          The menu data could not be processed. Please try again later.
+        </p>
+      );
+    }
+  } catch (error) {
+    console.error("Menu loading error:", error);
+
     return (
       <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
         Could not connect to the menu server.
