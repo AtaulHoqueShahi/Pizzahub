@@ -93,7 +93,6 @@ export default function Navbar() {
             </span>
           ) : user ? (
             <>
-              {/* User Profile */}
               <div className="flex items-center gap-2">
                 {userImage ? (
                   <img
