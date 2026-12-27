@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -41,6 +42,7 @@ type VendorOrder = {
   orderNumber: string;
   items: VendorOrderItem[];
   vendorSubtotal: number;
+  deliveryDate?: string;
   deliveryAddress?: string;
   contactPhone?: string;
   notes?: string;
@@ -147,6 +149,28 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
+// Format YYYY-MM-DD without changing the selected calendar date.
+function formatDeliveryDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "Not specified";
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat("en-BD", {
+    dateStyle: "medium",
+  }).format(date);
+}
+
 function formatSubscriptionDate(timestamp?: number | null) {
   if (!timestamp) return "Not available";
 
@@ -230,16 +254,12 @@ export default function VendorDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  // ==========================================
   // IMAGE UPLOAD STATES
-  // ==========================================
 
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
 
-  // ==========================================
   // PREMIUM SUBSCRIPTION STATES
-  // ==========================================
 
   const [subscription, setSubscription] =
     useState<VendorSubscription | null>(null);
@@ -249,9 +269,7 @@ export default function VendorDashboard() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [subscriptionError, setSubscriptionError] = useState("");
 
-  // ==========================================
   // LOAD VENDOR MENU
-  // ==========================================
 
   const loadMenu = useCallback(async () => {
     try {
@@ -304,9 +322,7 @@ export default function VendorDashboard() {
     }
   }, [router]);
 
-  // ==========================================
   // LOAD VENDOR ORDERS
-  // ==========================================
 
   const loadOrders = useCallback(async () => {
     try {
@@ -347,9 +363,7 @@ export default function VendorDashboard() {
     }
   }, []);
 
-  // ==========================================
   // LOAD VENDOR SUBSCRIPTION STATUS
-  // ==========================================
 
   const loadSubscription = useCallback(async () => {
     try {
@@ -395,9 +409,7 @@ export default function VendorDashboard() {
     }
   }, []);
 
-  // ==========================================
   // START STRIPE CHECKOUT
-  // ==========================================
 
   const handleSubscribe = async () => {
     try {
@@ -450,9 +462,7 @@ export default function VendorDashboard() {
     }
   };
 
-  // ==========================================
   // INITIAL DATA LOADING
-  // ==========================================
 
   useEffect(() => {
     let active = true;
@@ -470,9 +480,7 @@ export default function VendorDashboard() {
     };
   }, [loadMenu, loadOrders, loadSubscription]);
 
-  // ==========================================
   // HANDLE STRIPE RETURN URL
-  // ==========================================
 
   useEffect(() => {
     let active = true;
@@ -503,9 +511,7 @@ export default function VendorDashboard() {
     };
   }, [loadSubscription]);
 
-  // ==========================================
   // DASHBOARD STATISTICS
-  // ==========================================
 
   const statistics = useMemo(() => {
     const totalOrderItems = orders.reduce(
@@ -544,9 +550,7 @@ export default function VendorDashboard() {
     };
   }, [menuItems, orders]);
 
-  // ==========================================
   // IMAGE SELECTION AND PREVIEW
-  // ==========================================
 
   const handleImageChange = (
     event: ChangeEvent<HTMLInputElement>
@@ -592,9 +596,7 @@ export default function VendorDashboard() {
     reader.readAsDataURL(file);
   };
 
-  // ==========================================
   // MENU FORM
-  // ==========================================
 
   const updateField = (
     field: keyof MenuForm,
@@ -614,9 +616,7 @@ export default function VendorDashboard() {
     setImagePreview("");
   };
 
-  // ==========================================
   // UPLOAD IMAGE TO IMGBB
-  // ==========================================
 
   const uploadMenuImage = async (
     file: File,
@@ -649,9 +649,7 @@ export default function VendorDashboard() {
     return result.imageUrl;
   };
 
-  // ==========================================
   // ADD / EDIT MENU ITEM
-  // ==========================================
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
@@ -672,7 +670,6 @@ export default function VendorDashboard() {
 
       let finalImageUrl = form.imageUrl;
 
-      // Upload selected image before saving menu item.
       if (selectedImage) {
         setNotice("Uploading pizza image...");
 
@@ -739,9 +736,7 @@ export default function VendorDashboard() {
     }
   };
 
-  // ==========================================
   // EDIT MENU ITEM
-  // ==========================================
 
   const handleEdit = (item: MenuItem) => {
     setEditingId(item._id);
@@ -767,9 +762,7 @@ export default function VendorDashboard() {
       ?.scrollIntoView({ behavior: "smooth" });
   };
 
-  // ==========================================
   // DELETE MENU ITEM
-  // ==========================================
 
   const handleDelete = async (item: MenuItem) => {
     const confirmed = window.confirm(
@@ -823,9 +816,7 @@ export default function VendorDashboard() {
     }
   };
 
-  // ==========================================
   // UPDATE VENDOR ORDER ITEM STATUS
-  // ==========================================
 
   const updateVendorOrderStatus = async (
     order: VendorOrder,
@@ -905,9 +896,7 @@ export default function VendorDashboard() {
     }
   };
 
-  // ==========================================
   // REFRESH DASHBOARD
-  // ==========================================
 
   const handleRefresh = () => {
     setLoading(true);
@@ -928,15 +917,13 @@ export default function VendorDashboard() {
     void loadSubscription();
   };
 
-  // ==========================================
   // UI
-  // ==========================================
 
   return (
     <main className="min-h-screen bg-[#faf7f2]">
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 md:grid-cols-[250px_1fr] md:px-8">
 
-        {/* Sidebar */}
+        {/* SIDEBAR */}
         <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-5 shadow-sm">
           <Link href="/" className="text-2xl font-black text-red-950">
             PizzaHub
@@ -976,9 +963,10 @@ export default function VendorDashboard() {
           </div>
         </aside>
 
-        {/* Main Content */}
+        {/* MAIN CONTENT */}
         <div>
-          {/* Overview */}
+
+          {/* OVERVIEW */}
           <section
             id="overview"
             className="rounded-3xl bg-[#fff0dc] px-6 py-8 md:px-9 md:py-10"
@@ -1023,7 +1011,7 @@ export default function VendorDashboard() {
             </div>
           </section>
 
-          {/* Notifications */}
+          {/* NOTIFICATIONS */}
           {error && (
             <div
               role="alert"
@@ -1058,7 +1046,7 @@ export default function VendorDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  Add, edit and manage your restaurant's pizzas.
+                  Add, edit and manage your restaurant s pizzas.
                 </p>
               </div>
 
@@ -1087,7 +1075,7 @@ export default function VendorDashboard() {
               </div>
             </div>
 
-            {/* Add / Edit Form */}
+            {/* ADD / EDIT FORM */}
             {showForm && (
               <form
                 id="menu-form"
@@ -1110,8 +1098,6 @@ export default function VendorDashboard() {
                 </div>
 
                 <div className="mt-6 grid gap-5 sm:grid-cols-2">
-
-                  {/* Pizza Name */}
                   <div>
                     <label
                       htmlFor="itemName"
@@ -1132,7 +1118,6 @@ export default function VendorDashboard() {
                     />
                   </div>
 
-                  {/* Category */}
                   <div>
                     <label
                       htmlFor="category"
@@ -1157,7 +1142,6 @@ export default function VendorDashboard() {
                     </select>
                   </div>
 
-                  {/* Price */}
                   <div>
                     <label
                       htmlFor="price"
@@ -1180,7 +1164,6 @@ export default function VendorDashboard() {
                     />
                   </div>
 
-                  {/* Location */}
                   <div>
                     <label
                       htmlFor="location"
@@ -1201,7 +1184,6 @@ export default function VendorDashboard() {
                     />
                   </div>
 
-                  {/* Description */}
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="description"
@@ -1223,7 +1205,6 @@ export default function VendorDashboard() {
                     />
                   </div>
 
-                  {/* IMAGE UPLOAD */}
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="pizzaImage"
@@ -1247,7 +1228,6 @@ export default function VendorDashboard() {
                       Image is uploaded to ImgBB when you submit the pizza.
                     </p>
 
-                    {/* Image Preview */}
                     {imagePreview && (
                       <div className="mt-5 max-w-sm">
                         <p className="mb-2 text-sm font-semibold text-stone-700">
@@ -1277,7 +1257,6 @@ export default function VendorDashboard() {
                     )}
                   </div>
 
-                  {/* Ingredients */}
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="ingredients"
@@ -1302,7 +1281,6 @@ export default function VendorDashboard() {
                   </div>
                 </div>
 
-                {/* Form Buttons */}
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button
                     type="submit"
@@ -1330,7 +1308,7 @@ export default function VendorDashboard() {
               </form>
             )}
 
-            {/* Menu Loading */}
+            {/* MENU LOADING */}
             {loading && (
               <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
@@ -1341,7 +1319,7 @@ export default function VendorDashboard() {
               </div>
             )}
 
-            {/* Empty Menu */}
+            {/* EMPTY MENU */}
             {!loading && !error && menuItems.length === 0 && (
               <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
@@ -1369,7 +1347,7 @@ export default function VendorDashboard() {
               </div>
             )}
 
-            {/* Menu Items */}
+            {/* MENU ITEMS */}
             {!loading && menuItems.length > 0 && (
               <div className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 {menuItems.map((item) => (
@@ -1377,7 +1355,6 @@ export default function VendorDashboard() {
                     key={item._id}
                     className="flex flex-col rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
                   >
-                    {/* Pizza Image */}
                     <div className="relative h-44 overflow-hidden rounded-xl bg-orange-100">
                       {item.imageUrl ? (
                         <img
@@ -1467,7 +1444,7 @@ export default function VendorDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  View orders containing your restaurant's pizzas and
+                  View orders containing your restaurant s pizzas and
                   manage their preparation status.
                 </p>
               </div>
@@ -1486,7 +1463,7 @@ export default function VendorDashboard() {
               </button>
             </div>
 
-            {/* Orders Loading */}
+            {/* ORDERS LOADING */}
             {ordersLoading && (
               <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
@@ -1497,7 +1474,7 @@ export default function VendorDashboard() {
               </div>
             )}
 
-            {/* Empty Orders */}
+            {/* EMPTY ORDERS */}
             {!ordersLoading && orders.length === 0 && (
               <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
@@ -1515,7 +1492,7 @@ export default function VendorDashboard() {
               </div>
             )}
 
-            {/* Vendor Orders */}
+            {/* VENDOR ORDERS */}
             {!ordersLoading && orders.length > 0 && (
               <div className="mt-7 space-y-5">
                 {orders.map((order) => (
@@ -1549,8 +1526,19 @@ export default function VendorDashboard() {
                       </div>
                     </div>
 
-                    {/* Delivery Details */}
+                    {/* DELIVERY DETAILS */}
                     <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 sm:grid-cols-2">
+
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Delivery Date
+                        </p>
+
+                        <p className="mt-1 text-sm font-semibold text-red-900">
+                          {formatDeliveryDate(order.deliveryDate)}
+                        </p>
+                      </div>
+
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                           Contact Phone
@@ -1561,7 +1549,7 @@ export default function VendorDashboard() {
                         </p>
                       </div>
 
-                      <div>
+                      <div className="sm:col-span-2">
                         <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                           Delivery Address
                         </p>
@@ -1572,7 +1560,7 @@ export default function VendorDashboard() {
                       </div>
                     </div>
 
-                    {/* Vendor Order Items */}
+                    {/* VENDOR ORDER ITEMS */}
                     <div className="mt-5">
                       <h4 className="text-sm font-bold text-red-950">
                         Your Pizza Items
@@ -1594,7 +1582,8 @@ export default function VendorDashboard() {
                                   </h5>
 
                                   <p className="mt-1 text-sm text-stone-500">
-                                    {item.quantity} × {formatCurrency(item.unitPrice)}
+                                    {item.quantity} ×{" "}
+                                    {formatCurrency(item.unitPrice)}
                                   </p>
                                 </div>
 
@@ -1733,7 +1722,7 @@ export default function VendorDashboard() {
                 ))}
               </div>
 
-              {/* Subscription Status */}
+              {/* SUBSCRIPTION STATUS */}
               <div className="mt-7 rounded-2xl border border-orange-200 bg-[#fffaf3] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="font-bold text-red-950">
