@@ -1,6 +1,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
 import API_URL from "../../lib/api";
 
 type Pizza = {
@@ -9,6 +10,12 @@ type Pizza = {
   category: string;
   price: number;
   location: string;
+};
+
+type MenuApiResponse = {
+  success?: boolean;
+  menuItems?: Pizza[];
+  total?: number;
 };
 
 const pizzaImages: Record<string, string> = {
@@ -21,7 +28,10 @@ const pizzaImages: Record<string, string> = {
 };
 
 export default async function FeaturedMenu() {
-  let pizzas: Pizza[];
+  // Wait for the actual request before fetching fresh menu data.
+  await connection();
+
+  let pizzas: Pizza[] = [];
 
   try {
     const response = await fetch(`${API_URL}/api/menu`, {
@@ -29,11 +39,34 @@ export default async function FeaturedMenu() {
     });
 
     if (!response.ok) {
+      console.error(
+        "Featured menu API failed:",
+        response.status,
+        response.statusText
+      );
+
       return <p>Could not load featured pizzas.</p>;
     }
 
-    pizzas = await response.json();
-  } catch {
+    const data: unknown = await response.json();
+
+    if (Array.isArray(data)) {
+      pizzas = data as Pizza[];
+    } else if (
+      data !== null &&
+      typeof data === "object" &&
+      "menuItems" in data &&
+      Array.isArray((data as MenuApiResponse).menuItems)
+    ) {
+      pizzas = (data as MenuApiResponse).menuItems!;
+    } else {
+      console.error("Invalid menu API response:", data);
+
+      return <p>Could not load featured pizzas.</p>;
+    }
+  } catch (error) {
+    console.error("Featured menu loading error:", error);
+
     return <p>Could not connect to the menu server.</p>;
   }
 
