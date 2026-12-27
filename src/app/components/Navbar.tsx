@@ -29,11 +29,12 @@ export default function Navbar() {
       ? { label: "Admin Dashboard", href: "/dashboard/admin" }
       : role === "vendor"
         ? { label: "Vendor Dashboard", href: "/dashboard/vendor" }
-        : { label: "Customer Dashboard", href: "/dashboard/customer" };
+        : {
+            label: "Customer Dashboard",
+            href: "/dashboard/customer",
+          };
 
-  const userName =
-    user?.name || user?.email || "User";
-
+  const userName = user?.name || user?.email || "User";
   const userImage = user?.image;
 
   const handleSignOut = async () => {
@@ -111,6 +112,13 @@ export default function Navbar() {
                   Hi, {userName}
                 </span>
               </div>
+
+              <Link
+                href="/profile"
+                className="text-sm font-semibold text-stone-700 transition hover:text-red-800"
+              >
+                Profile Settings
+              </Link>
 
               <Link
                 href={dashboard.href}
