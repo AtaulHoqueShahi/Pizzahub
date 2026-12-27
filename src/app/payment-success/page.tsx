@@ -87,7 +87,7 @@ export default function PaymentSuccessPage() {
         );
       }
 
-      // Only the server-verified subscription status is trusted.
+      // Trust only the subscription status verified by the server.
       setIsPremium(result.isPremium === true);
     } catch (err) {
       console.error("Payment verification error:", err);
@@ -107,7 +107,9 @@ export default function PaymentSuccessPage() {
       void verifySubscription();
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [verifySubscription]);
 
   return (
@@ -204,14 +206,15 @@ export default function PaymentSuccessPage() {
             </div>
 
             <h1 className="mt-6 text-3xl font-black text-red-950">
-              Payment Received
+              Premium Not Active Yet
             </h1>
 
             <p className="mt-3 leading-7 text-stone-600">
-              Your checkout return was received, but Premium
-              activation has not yet been confirmed by the server.
-              Subscription access will update only after verified
-              payment confirmation.
+              The server has not confirmed an active Premium
+              subscription for this account. If you recently
+              completed checkout, access will update only after
+              the server verifies the payment through the Stripe
+              webhook.
             </p>
 
             <button
