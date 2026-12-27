@@ -114,7 +114,6 @@ const EMPTY_FORM: MenuForm = {
   imageUrl: "",
 };
 
-// All supported vendor item statuses.
 const VENDOR_ITEM_STATUSES = [
   "pending",
   "confirmed",
@@ -125,7 +124,6 @@ const VENDOR_ITEM_STATUSES = [
   "cancelled",
 ] as const;
 
-// Only the next permitted transition is available to the Vendor.
 const VENDOR_STATUS_TRANSITIONS: Record<string, string[]> = {
   pending: ["confirmed", "cancelled"],
   confirmed: ["preparing"],
@@ -162,7 +160,6 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
-// Format YYYY-MM-DD without changing the selected calendar date.
 function formatDeliveryDate(value?: string) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return "Not specified";
@@ -204,29 +201,29 @@ function getStatusClass(status: string) {
     case "delivered":
     case "active":
     case "trialing":
-      return "bg-emerald-100 text-emerald-800";
+      return "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300";
 
     case "rejected":
     case "cancelled":
     case "unpaid":
-      return "bg-red-100 text-red-800";
+      return "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300";
 
     case "pending":
     case "incomplete":
-      return "bg-amber-100 text-amber-800";
+      return "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300";
 
     case "preparing":
-      return "bg-orange-100 text-orange-800";
+      return "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300";
 
     case "confirmed":
     case "ready_for_pickup":
-      return "bg-blue-100 text-blue-800";
+      return "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300";
 
     case "out_for_delivery":
-      return "bg-indigo-100 text-indigo-800";
+      return "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300";
 
     default:
-      return "bg-stone-100 text-stone-700";
+      return "bg-stone-100 text-stone-700 dark:bg-slate-700 dark:text-slate-200";
   }
 }
 
@@ -249,8 +246,6 @@ function getNextVendorStatuses(status?: string | null) {
   return VENDOR_STATUS_TRANSITIONS[currentStatus] || [];
 }
 
-// An overall cancelled/delivered order is always terminal,
-// even if an older item record contains a different vendorStatus.
 function isTerminalOrderStatus(status?: string | null) {
   const normalizedStatus = String(status || "").toLowerCase();
 
@@ -297,11 +292,9 @@ export default function VendorDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  // IMAGE UPLOAD STATES
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
 
-  // PREMIUM SUBSCRIPTION STATES
   const [subscription, setSubscription] =
     useState<VendorSubscription | null>(null);
 
@@ -902,8 +895,6 @@ export default function VendorDashboard() {
     item: VendorOrderItem,
     newStatus: string
   ) => {
-    // First check the overall order status.
-    // Cancelled and delivered orders cannot be changed.
     if (isTerminalOrderStatus(order.status)) {
       setError(
         `This order is already ${formatStatus(
@@ -920,8 +911,6 @@ export default function VendorDashboard() {
     const allowedStatuses =
       getNextVendorStatuses(currentStatus);
 
-    // Client-side validation.
-    // Backend independently enforces the same rules.
     if (!allowedStatuses.includes(newStatus)) {
       setError(
         `Invalid status change. Current status: ${formatStatus(currentStatus)}.`
@@ -964,7 +953,6 @@ export default function VendorDashboard() {
         );
       }
 
-      // Use the server response as the source of truth.
       const returnedOrder =
         result.order as VendorOrder | undefined;
 
@@ -1019,7 +1007,6 @@ export default function VendorDashboard() {
           : "Failed to update order status."
       );
 
-      // Reload server data after a failed status change.
       void loadOrders();
     } finally {
       setUpdatingItemKey(null);
@@ -1054,16 +1041,19 @@ export default function VendorDashboard() {
   // =====================================================
 
   return (
-    <main className="min-h-screen bg-[#faf7f2]">
+    <main className="min-h-screen bg-[#faf7f2] transition-colors duration-200 dark:bg-slate-950">
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 md:grid-cols-[250px_1fr] md:px-8">
 
         {/* SIDEBAR */}
-        <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-5 shadow-sm">
-          <Link href="/" className="text-2xl font-black text-red-950">
+        <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <Link
+            href="/"
+            className="text-2xl font-black text-red-950 dark:text-orange-300"
+          >
             PizzaHub
           </Link>
 
-          <p className="mt-1 text-sm text-stone-500">
+          <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
             Restaurant workspace
           </p>
 
@@ -1072,25 +1062,25 @@ export default function VendorDashboard() {
               <a
                 key={item.label}
                 href={item.href}
-                className="block rounded-xl px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-orange-50 hover:text-red-800"
+                className="block rounded-xl px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-orange-50 hover:text-red-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-orange-300"
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          <div className="mt-8 rounded-2xl bg-[#fff4e5] p-4">
-            <p className="text-sm font-bold text-red-950">
+          <div className="mt-8 rounded-2xl bg-[#fff4e5] p-4 dark:bg-slate-800">
+            <p className="text-sm font-bold text-red-950 dark:text-orange-200">
               Your restaurant menu
             </p>
 
-            <p className="mt-1 text-sm leading-6 text-stone-600">
+            <p className="mt-1 text-sm leading-6 text-stone-600 dark:text-slate-300">
               Approved menu items are visible to customers.
             </p>
 
             <Link
               href="/menu"
-              className="mt-4 inline-flex text-sm font-bold text-red-800 underline underline-offset-4"
+              className="mt-4 inline-flex text-sm font-bold text-red-800 underline underline-offset-4 dark:text-orange-300"
             >
               View public menu
             </Link>
@@ -1103,21 +1093,22 @@ export default function VendorDashboard() {
           {/* OVERVIEW */}
           <section
             id="overview"
-            className="rounded-3xl bg-[#fff0dc] px-6 py-8 md:px-9 md:py-10"
+            className="rounded-3xl bg-[#fff0dc] px-6 py-8 transition-colors duration-200 dark:border dark:border-slate-700 dark:bg-slate-900 md:px-9 md:py-10"
           >
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-orange-800">
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-orange-800 dark:text-orange-300">
               Restaurant workspace
             </p>
 
-            <h1 className="mt-3 text-3xl font-black tracking-tight text-red-950 md:text-4xl">
+            <h1 className="mt-3 text-3xl font-black tracking-tight text-red-950 dark:text-slate-100 md:text-4xl">
               Welcome, {vendorName}!
             </h1>
 
-            <p className="mt-3 max-w-2xl leading-7 text-stone-700">
+            <p className="mt-3 max-w-2xl leading-7 text-stone-700 dark:text-slate-300">
               Manage your menu, process customer orders and monitor
               your restaurant activity.
             </p>
 
+            {/* STATISTICS CARDS */}
             <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
                 { label: "Menu Items", value: statistics.total },
@@ -1131,13 +1122,13 @@ export default function VendorDashboard() {
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="rounded-2xl border border-orange-200 bg-white/80 p-4"
+                  className="rounded-2xl border border-orange-200 bg-white/90 p-4 shadow-sm transition-colors dark:border-slate-700 dark:bg-slate-800"
                 >
-                  <p className="text-xs font-medium text-stone-500">
+                  <p className="text-xs font-semibold text-stone-600 dark:text-slate-300">
                     {item.label}
                   </p>
 
-                  <p className="mt-2 text-2xl font-black text-red-900">
+                  <p className="mt-2 text-2xl font-black text-red-900 dark:text-orange-300">
                     {loading || ordersLoading ? "..." : item.value}
                   </p>
                 </div>
@@ -1149,7 +1140,7 @@ export default function VendorDashboard() {
           {error && (
             <div
               role="alert"
-              className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+              className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
             >
               {error}
             </div>
@@ -1158,7 +1149,7 @@ export default function VendorDashboard() {
           {notice && (
             <div
               role="status"
-              className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+              className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
             >
               {notice}
             </div>
@@ -1167,19 +1158,19 @@ export default function VendorDashboard() {
           {/* MENU MANAGEMENT */}
           <section
             id="menu-items"
-            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
+            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm transition-colors dark:border-slate-700 dark:bg-slate-900 md:p-8"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700 dark:text-orange-300">
                   Restaurant menu
                 </p>
 
-                <h2 className="mt-2 text-2xl font-black text-red-950">
+                <h2 className="mt-2 text-2xl font-black text-red-950 dark:text-slate-100">
                   My Menu Items
                 </h2>
 
-                <p className="mt-2 text-sm text-stone-500">
+                <p className="mt-2 text-sm text-stone-500 dark:text-slate-400">
                   Add, edit and manage your restaurant's pizzas.
                 </p>
               </div>
@@ -1189,7 +1180,7 @@ export default function VendorDashboard() {
                   type="button"
                   onClick={handleRefresh}
                   disabled={loading || ordersLoading}
-                  className="rounded-full border border-orange-200 px-4 py-3 text-sm font-bold text-red-800 hover:bg-orange-50 disabled:opacity-50"
+                  className="rounded-full border border-orange-200 px-4 py-3 text-sm font-bold text-red-800 transition hover:bg-orange-50 disabled:opacity-50 dark:border-slate-600 dark:text-orange-300 dark:hover:bg-slate-800"
                 >
                   Refresh
                 </button>
@@ -1202,7 +1193,7 @@ export default function VendorDashboard() {
                     setError("");
                     setNotice("");
                   }}
-                  className="rounded-full bg-red-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-900"
+                  className="rounded-full bg-red-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-900 dark:bg-orange-600 dark:hover:bg-orange-500 dark:hover:text-slate-950"
                 >
                   + Add Pizza
                 </button>
@@ -1214,10 +1205,10 @@ export default function VendorDashboard() {
               <form
                 id="menu-form"
                 onSubmit={handleSubmit}
-                className="mt-7 rounded-2xl border border-orange-200 bg-[#fffaf3] p-5 md:p-7"
+                className="mt-7 rounded-2xl border border-orange-200 bg-[#fffaf3] p-5 dark:border-slate-700 dark:bg-slate-800 md:p-7"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-xl font-black text-red-950">
+                  <h3 className="text-xl font-black text-red-950 dark:text-slate-100">
                     {editingId ? "Edit Pizza" : "Add New Pizza"}
                   </h3>
 
@@ -1225,7 +1216,7 @@ export default function VendorDashboard() {
                     type="button"
                     onClick={resetForm}
                     disabled={saving}
-                    className="text-sm font-semibold text-stone-500 hover:text-red-800"
+                    className="text-sm font-semibold text-stone-500 hover:text-red-800 dark:text-slate-400 dark:hover:text-orange-300"
                   >
                     Cancel
                   </button>
@@ -1235,7 +1226,7 @@ export default function VendorDashboard() {
                   <div>
                     <label
                       htmlFor="itemName"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Pizza Name
                     </label>
@@ -1248,14 +1239,14 @@ export default function VendorDashboard() {
                       minLength={3}
                       maxLength={80}
                       required
-                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 outline-none focus:border-red-700"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-stone-800 outline-none placeholder:text-stone-400 focus:border-red-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="category"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Category
                     </label>
@@ -1265,7 +1256,7 @@ export default function VendorDashboard() {
                       value={form.category}
                       onChange={(e) => updateField("category", e.target.value)}
                       required
-                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 outline-none focus:border-red-700"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-stone-800 outline-none focus:border-red-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-orange-400"
                     >
                       <option value="">Select Category</option>
                       <option value="Classic Pizzas">Classic Pizzas</option>
@@ -1279,7 +1270,7 @@ export default function VendorDashboard() {
                   <div>
                     <label
                       htmlFor="price"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Price (USD)
                     </label>
@@ -1294,14 +1285,14 @@ export default function VendorDashboard() {
                       onChange={(e) => updateField("price", e.target.value)}
                       placeholder="15.00"
                       required
-                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 outline-none focus:border-red-700"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-stone-800 outline-none placeholder:text-stone-400 focus:border-red-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="location"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Restaurant Location
                     </label>
@@ -1314,14 +1305,14 @@ export default function VendorDashboard() {
                       minLength={2}
                       maxLength={100}
                       required
-                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 outline-none focus:border-red-700"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-stone-800 outline-none placeholder:text-stone-400 focus:border-red-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="description"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Description
                     </label>
@@ -1335,14 +1326,14 @@ export default function VendorDashboard() {
                       maxLength={1000}
                       required
                       rows={4}
-                      className="w-full resize-y rounded-xl border border-orange-200 bg-white px-4 py-3 outline-none focus:border-red-700"
+                      className="w-full resize-y rounded-xl border border-orange-200 bg-white px-4 py-3 text-stone-800 outline-none placeholder:text-stone-400 focus:border-red-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="pizzaImage"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Pizza Image
                     </label>
@@ -1354,21 +1345,21 @@ export default function VendorDashboard() {
                       onChange={handleImageChange}
                       disabled={saving}
                       required={!editingId && !form.imageUrl}
-                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm outline-none file:mr-4 file:rounded-lg file:border-0 file:bg-orange-100 file:px-4 file:py-2 file:font-bold file:text-red-800 hover:file:bg-orange-200"
+                      className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm text-stone-700 outline-none file:mr-4 file:rounded-lg file:border-0 file:bg-orange-100 file:px-4 file:py-2 file:font-bold file:text-red-800 hover:file:bg-orange-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:file:bg-slate-700 dark:file:text-orange-300 dark:hover:file:bg-slate-600"
                     />
 
-                    <p className="mt-2 text-xs text-stone-500">
+                    <p className="mt-2 text-xs text-stone-500 dark:text-slate-400">
                       JPG, PNG or WEBP. Maximum image size: 5MB.
                       Image is uploaded to ImgBB when you submit the pizza.
                     </p>
 
                     {imagePreview && (
                       <div className="mt-5 max-w-sm">
-                        <p className="mb-2 text-sm font-semibold text-stone-700">
+                        <p className="mb-2 text-sm font-semibold text-stone-700 dark:text-slate-200">
                           Image Preview
                         </p>
 
-                        <div className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
+                        <div className="overflow-hidden rounded-2xl border border-orange-200 bg-white dark:border-slate-600 dark:bg-slate-900">
                           <img
                             src={imagePreview}
                             alt="Pizza preview"
@@ -1377,13 +1368,13 @@ export default function VendorDashboard() {
                         </div>
 
                         {selectedImage && (
-                          <p className="mt-2 text-xs font-medium text-emerald-700">
+                          <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                             New image selected. It will be uploaded on submit.
                           </p>
                         )}
 
                         {!selectedImage && form.imageUrl && (
-                          <p className="mt-2 text-xs text-stone-500">
+                          <p className="mt-2 text-xs text-stone-500 dark:text-slate-400">
                             Existing image. Choose another file to replace it.
                           </p>
                         )}
@@ -1394,7 +1385,7 @@ export default function VendorDashboard() {
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="ingredients"
-                      className="mb-2 block text-sm font-semibold text-stone-700"
+                      className="mb-2 block text-sm font-semibold text-stone-700 dark:text-slate-200"
                     >
                       Ingredients
                     </label>
@@ -1406,10 +1397,10 @@ export default function VendorDashboard() {
                       placeholder={"Mozzarella\nTomato\nBasil"}
                       rows={4}
                       required
-                      className="w-full resize-y rounded-xl border border-orange-200 bg-white px-4 py-3 outline-none focus:border-red-700"
+                      className="w-full resize-y rounded-xl border border-orange-200 bg-white px-4 py-3 text-stone-800 outline-none placeholder:text-stone-400 focus:border-red-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400"
                     />
 
-                    <p className="mt-2 text-xs text-stone-500">
+                    <p className="mt-2 text-xs text-stone-500 dark:text-slate-400">
                       Enter each ingredient on a new line or separate them with commas.
                     </p>
                   </div>
@@ -1419,7 +1410,7 @@ export default function VendorDashboard() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-xl bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900 disabled:opacity-50"
+                    className="rounded-xl bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900 disabled:opacity-50 dark:bg-orange-600 dark:hover:bg-orange-500 dark:hover:text-slate-950"
                   >
                     {saving
                       ? selectedImage
@@ -1434,7 +1425,7 @@ export default function VendorDashboard() {
                     type="button"
                     onClick={resetForm}
                     disabled={saving}
-                    className="rounded-xl border border-orange-200 px-6 py-3 font-semibold text-stone-700 hover:bg-orange-50 disabled:opacity-50"
+                    className="rounded-xl border border-orange-200 px-6 py-3 font-semibold text-stone-700 transition hover:bg-orange-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     Cancel
                   </button>
@@ -1444,10 +1435,10 @@ export default function VendorDashboard() {
 
             {/* MENU LOADING */}
             {loading && (
-              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
-                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center dark:bg-slate-800">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800 dark:border-slate-600 dark:border-t-orange-400" />
 
-                <p className="mt-4 text-sm text-stone-600">
+                <p className="mt-4 text-sm text-stone-600 dark:text-slate-300">
                   Loading your menu...
                 </p>
               </div>
@@ -1455,16 +1446,16 @@ export default function VendorDashboard() {
 
             {/* EMPTY MENU */}
             {!loading && !error && menuItems.length === 0 && (
-              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center dark:border-slate-600 dark:bg-slate-800">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl dark:bg-slate-700">
                   🍕
                 </div>
 
-                <h3 className="mt-4 text-lg font-bold text-red-950">
+                <h3 className="mt-4 text-lg font-bold text-red-950 dark:text-slate-100">
                   Your menu is empty
                 </h3>
 
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600 dark:text-slate-300">
                   Add your first pizza to start building your restaurant menu.
                 </p>
 
@@ -1474,7 +1465,7 @@ export default function VendorDashboard() {
                     resetForm();
                     setShowForm(true);
                   }}
-                  className="mt-5 rounded-xl bg-red-800 px-5 py-3 text-sm font-bold text-white hover:bg-red-900"
+                  className="mt-5 rounded-xl bg-red-800 px-5 py-3 text-sm font-bold text-white hover:bg-red-900 dark:bg-orange-600 dark:hover:bg-orange-500 dark:hover:text-slate-950"
                 >
                   Add Your First Pizza
                 </button>
@@ -1487,9 +1478,9 @@ export default function VendorDashboard() {
                 {menuItems.map((item) => (
                   <article
                     key={item._id}
-                    className="flex flex-col rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
+                    className="flex flex-col rounded-2xl border border-orange-100 bg-white p-5 transition hover:border-orange-300 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-orange-500"
                   >
-                    <div className="relative h-44 overflow-hidden rounded-xl bg-orange-100">
+                    <div className="relative h-44 overflow-hidden rounded-xl bg-orange-100 dark:bg-slate-700">
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
@@ -1509,15 +1500,15 @@ export default function VendorDashboard() {
                       </span>
                     </div>
 
-                    <h3 className="mt-4 text-lg font-black text-red-950">
+                    <h3 className="mt-4 text-lg font-black text-red-950 dark:text-slate-100">
                       {item.itemName}
                     </h3>
 
-                    <p className="mt-1 text-sm text-stone-500">
+                    <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
                       {item.category} · {item.location}
                     </p>
 
-                    <p className="mt-3 line-clamp-3 text-sm leading-6 text-stone-600">
+                    <p className="mt-3 line-clamp-3 text-sm leading-6 text-stone-600 dark:text-slate-300">
                       {item.description}
                     </p>
 
@@ -1525,15 +1516,15 @@ export default function VendorDashboard() {
                       {item.ingredients.map((ingredient, index) => (
                         <span
                           key={`${ingredient}-${index}`}
-                          className="rounded-full bg-orange-50 px-3 py-1 text-xs text-stone-600"
+                          className="rounded-full bg-orange-50 px-3 py-1 text-xs text-stone-600 dark:bg-slate-700 dark:text-slate-300"
                         >
                           {ingredient}
                         </span>
                       ))}
                     </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-orange-100 pt-5">
-                      <p className="text-xl font-black text-red-900">
+                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-orange-100 pt-5 dark:border-slate-700">
+                      <p className="text-xl font-black text-red-900 dark:text-orange-300">
                         {formatCurrency(item.price)}
                       </p>
 
@@ -1541,7 +1532,7 @@ export default function VendorDashboard() {
                         <button
                           type="button"
                           onClick={() => handleEdit(item)}
-                          className="rounded-lg border border-orange-200 px-3 py-2 text-xs font-bold text-red-800 hover:bg-orange-50"
+                          className="rounded-lg border border-orange-200 px-3 py-2 text-xs font-bold text-red-800 hover:bg-orange-50 dark:border-slate-600 dark:text-orange-300 dark:hover:bg-slate-700"
                         >
                           Edit
                         </button>
@@ -1550,7 +1541,7 @@ export default function VendorDashboard() {
                           type="button"
                           onClick={() => void handleDelete(item)}
                           disabled={deletingId === item._id}
-                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/50"
                         >
                           {deletingId === item._id ? "Deleting..." : "Delete"}
                         </button>
@@ -1565,19 +1556,19 @@ export default function VendorDashboard() {
           {/* CUSTOMER ORDERS */}
           <section
             id="orders"
-            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
+            className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm transition-colors dark:border-slate-700 dark:bg-slate-900 md:p-8"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
+                <p className="text-sm font-bold uppercase tracking-widest text-orange-700 dark:text-orange-300">
                   Order management
                 </p>
 
-                <h2 className="mt-2 text-2xl font-black text-red-950">
+                <h2 className="mt-2 text-2xl font-black text-red-950 dark:text-slate-100">
                   Customer Orders
                 </h2>
 
-                <p className="mt-2 text-sm text-stone-500">
+                <p className="mt-2 text-sm text-stone-500 dark:text-slate-400">
                   View orders containing your restaurant's pizzas and
                   manage their preparation status.
                 </p>
@@ -1591,7 +1582,7 @@ export default function VendorDashboard() {
                   void loadOrders();
                 }}
                 disabled={ordersLoading}
-                className="rounded-full border border-orange-200 px-5 py-3 text-sm font-bold text-red-800 hover:bg-orange-50 disabled:opacity-50"
+                className="rounded-full border border-orange-200 px-5 py-3 text-sm font-bold text-red-800 hover:bg-orange-50 disabled:opacity-50 dark:border-slate-600 dark:text-orange-300 dark:hover:bg-slate-800"
               >
                 {ordersLoading ? "Loading..." : "Refresh Orders"}
               </button>
@@ -1599,10 +1590,10 @@ export default function VendorDashboard() {
 
             {/* ORDERS LOADING */}
             {ordersLoading && (
-              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
-                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+              <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center dark:bg-slate-800">
+                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800 dark:border-slate-600 dark:border-t-orange-400" />
 
-                <p className="mt-4 text-sm text-stone-600">
+                <p className="mt-4 text-sm text-stone-600 dark:text-slate-300">
                   Loading customer orders...
                 </p>
               </div>
@@ -1610,16 +1601,16 @@ export default function VendorDashboard() {
 
             {/* EMPTY ORDERS */}
             {!ordersLoading && orders.length === 0 && (
-              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
+              <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center dark:border-slate-600 dark:bg-slate-800">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl dark:bg-slate-700">
                   📦
                 </div>
 
-                <h3 className="mt-4 text-lg font-bold text-red-950">
+                <h3 className="mt-4 text-lg font-bold text-red-950 dark:text-slate-100">
                   No customer orders yet
                 </h3>
 
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600 dark:text-slate-300">
                   Orders containing your approved pizzas will appear
                   here when customers place them.
                 </p>
@@ -1632,19 +1623,19 @@ export default function VendorDashboard() {
                 {orders.map((order) => (
                   <article
                     key={order._id}
-                    className="rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
+                    className="rounded-2xl border border-orange-100 bg-white p-5 transition hover:border-orange-300 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-orange-500"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500 dark:text-slate-400">
                           Order Number
                         </p>
 
-                        <h3 className="mt-1 text-lg font-black text-red-950">
+                        <h3 className="mt-1 text-lg font-black text-red-950 dark:text-slate-100">
                           {order.orderNumber}
                         </h3>
 
-                        <p className="mt-1 text-xs text-stone-500">
+                        <p className="mt-1 text-xs text-stone-500 dark:text-slate-400">
                           {formatDate(order.createdAt)}
                         </p>
 
@@ -1657,45 +1648,45 @@ export default function VendorDashboard() {
                         )}
                       </div>
 
-                      <div className="rounded-xl bg-[#fff4e5] px-4 py-3">
-                        <p className="text-xs text-stone-500">
+                      <div className="rounded-xl bg-[#fff4e5] px-4 py-3 dark:bg-slate-700">
+                        <p className="text-xs text-stone-600 dark:text-slate-300">
                           Your Order Subtotal
                         </p>
 
-                        <p className="mt-1 text-xl font-black text-red-900">
+                        <p className="mt-1 text-xl font-black text-red-900 dark:text-orange-300">
                           {formatCurrency(order.vendorSubtotal)}
                         </p>
                       </div>
                     </div>
 
                     {/* DELIVERY DETAILS */}
-                    <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 sm:grid-cols-2">
+                    <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 dark:bg-slate-900">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                           Delivery Date
                         </p>
 
-                        <p className="mt-1 text-sm font-semibold text-red-900">
+                        <p className="mt-1 text-sm font-semibold text-red-900 dark:text-orange-300">
                           {formatDeliveryDate(order.deliveryDate)}
                         </p>
                       </div>
 
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                           Contact Phone
                         </p>
 
-                        <p className="mt-1 text-sm font-semibold text-stone-800">
+                        <p className="mt-1 text-sm font-semibold text-stone-800 dark:text-slate-200">
                           {order.contactPhone || "Not provided"}
                         </p>
                       </div>
 
-                      <div className="sm:col-span-2">
-                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                           Delivery Address
                         </p>
 
-                        <p className="mt-1 text-sm font-semibold text-stone-800">
+                        <p className="mt-1 text-sm font-semibold text-stone-800 dark:text-slate-200">
                           {order.deliveryAddress || "Not provided"}
                         </p>
                       </div>
@@ -1703,7 +1694,7 @@ export default function VendorDashboard() {
 
                     {/* VENDOR ORDER ITEMS */}
                     <div className="mt-5">
-                      <h4 className="text-sm font-bold text-red-950">
+                      <h4 className="text-sm font-bold text-red-950 dark:text-slate-100">
                         Your Pizza Items
                       </h4>
 
@@ -1711,8 +1702,6 @@ export default function VendorDashboard() {
                         {order.items.map((item, index) => {
                           const itemKey = `${order._id}:${item.menuItemId}`;
 
-                          // Treat the overall order status as authoritative
-                          // for terminal orders.
                           const orderStatus = String(
                             order.status || ""
                           ).toLowerCase();
@@ -1735,29 +1724,29 @@ export default function VendorDashboard() {
                           return (
                             <div
                               key={`${item.menuItemId}-${index}`}
-                              className="rounded-xl border border-orange-100 p-4"
+                              className="rounded-xl border border-orange-100 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
                             >
                               <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
-                                  <h5 className="font-bold text-stone-800">
+                                  <h5 className="font-bold text-stone-800 dark:text-slate-100">
                                     {item.itemName}
                                   </h5>
 
-                                  <p className="mt-1 text-sm text-stone-500">
+                                  <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
                                     {item.quantity} ×{" "}
                                     {formatCurrency(item.unitPrice)}
                                   </p>
                                 </div>
 
-                                <p className="font-bold text-red-900">
+                                <p className="font-bold text-red-900 dark:text-orange-300">
                                   {formatCurrency(item.lineTotal)}
                                 </p>
                               </div>
 
-                              <div className="mt-4 border-t border-orange-100 pt-4">
+                              <div className="mt-4 border-t border-orange-100 pt-4 dark:border-slate-700">
                                 <label
                                   htmlFor={`vendor-status-${itemKey}`}
-                                  className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500"
+                                  className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500 dark:text-slate-400"
                                 >
                                   Pizza Order Status
                                 </label>
@@ -1776,14 +1765,12 @@ export default function VendorDashboard() {
                                       event.target.value
                                     )
                                   }
-                                  className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 outline-none focus:border-red-700 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:opacity-70 sm:max-w-xs"
+                                  className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 outline-none focus:border-red-700 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:opacity-70 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-orange-400 dark:disabled:bg-slate-700 sm:max-w-xs"
                                 >
-                                  {/* Current status remains visible. */}
                                   <option value={currentStatus}>
                                     {formatStatus(currentStatus)}
                                   </option>
 
-                                  {/* Only allowed next actions are selectable. */}
                                   {allowedStatuses.map((status) => (
                                     <option key={status} value={status}>
                                       {currentStatus === "pending" &&
@@ -1798,7 +1785,7 @@ export default function VendorDashboard() {
                                 </select>
 
                                 {updatingItemKey === itemKey && (
-                                  <p className="mt-2 text-xs font-medium text-orange-700">
+                                  <p className="mt-2 text-xs font-medium text-orange-700 dark:text-orange-300">
                                     Updating status...
                                   </p>
                                 )}
@@ -1812,13 +1799,13 @@ export default function VendorDashboard() {
                                     </span>
 
                                     {currentStatus === "pending" && !isTerminal && (
-                                      <span className="text-xs text-stone-500">
+                                      <span className="text-xs text-stone-500 dark:text-slate-400">
                                         Accept or reject this order once.
                                       </span>
                                     )}
 
                                     {isTerminal && (
-                                      <span className="text-xs font-medium text-stone-500">
+                                      <span className="text-xs font-medium text-stone-500 dark:text-slate-400">
                                         This order is completed or cancelled and locked.
                                       </span>
                                     )}
@@ -1828,7 +1815,7 @@ export default function VendorDashboard() {
                                 {!isTerminal &&
                                   currentStatus !== "pending" &&
                                   updatingItemKey !== itemKey && (
-                                    <p className="mt-2 text-xs text-stone-500">
+                                    <p className="mt-2 text-xs text-stone-500 dark:text-slate-400">
                                       Only the next permitted status is available.
                                     </p>
                                   )}
@@ -1840,12 +1827,12 @@ export default function VendorDashboard() {
                     </div>
 
                     {order.notes && (
-                      <div className="mt-4 rounded-xl bg-orange-50 p-4">
-                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                      <div className="mt-4 rounded-xl bg-orange-50 p-4 dark:bg-slate-900">
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                           Customer Notes
                         </p>
 
-                        <p className="mt-2 text-sm text-stone-700">
+                        <p className="mt-2 text-sm text-stone-700 dark:text-slate-200">
                           {order.notes}
                         </p>
                       </div>
@@ -1859,7 +1846,7 @@ export default function VendorDashboard() {
           {/* PREMIUM SUBSCRIPTION */}
           <section
             id="subscription"
-            className="mt-6 overflow-hidden rounded-3xl border border-orange-200 bg-white shadow-sm"
+            className="mt-6 overflow-hidden rounded-3xl border border-orange-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="bg-gradient-to-r from-red-950 to-red-800 p-6 text-white md:p-8">
               <p className="text-sm font-bold uppercase tracking-widest text-orange-200">
@@ -1879,22 +1866,22 @@ export default function VendorDashboard() {
             <div className="p-6 md:p-8">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-stone-500">
+                  <p className="text-sm font-semibold text-stone-500 dark:text-slate-400">
                     Premium monthly plan
                   </p>
 
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-4xl font-black text-red-950">
+                    <span className="text-4xl font-black text-red-950 dark:text-slate-100">
                       $9.99
                     </span>
 
-                    <span className="text-sm text-stone-500">
+                    <span className="text-sm text-stone-500 dark:text-slate-400">
                       / month
                     </span>
                   </div>
                 </div>
 
-                <span className="rounded-full bg-orange-100 px-4 py-2 text-sm font-bold text-orange-800">
+                <span className="rounded-full bg-orange-100 px-4 py-2 text-sm font-bold text-orange-800 dark:bg-orange-900/40 dark:text-orange-300">
                   Premium Plan
                 </span>
               </div>
@@ -1908,13 +1895,13 @@ export default function VendorDashboard() {
                 ].map((feature) => (
                   <div
                     key={feature}
-                    className="flex items-center gap-3 rounded-xl bg-[#fffaf3] p-4"
+                    className="flex items-center gap-3 rounded-xl bg-[#fffaf3] p-4 dark:bg-slate-800"
                   >
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
                       ✓
                     </span>
 
-                    <span className="text-sm font-semibold text-stone-700">
+                    <span className="text-sm font-semibold text-stone-700 dark:text-slate-200">
                       {feature}
                     </span>
                   </div>
@@ -1922,9 +1909,9 @@ export default function VendorDashboard() {
               </div>
 
               {/* SUBSCRIPTION STATUS */}
-              <div className="mt-7 rounded-2xl border border-orange-200 bg-[#fffaf3] p-5">
+              <div className="mt-7 rounded-2xl border border-orange-200 bg-[#fffaf3] p-5 dark:border-slate-700 dark:bg-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-bold text-red-950">
+                  <h3 className="font-bold text-red-950 dark:text-slate-100">
                     Subscription Status
                   </h3>
 
@@ -1932,14 +1919,14 @@ export default function VendorDashboard() {
                     type="button"
                     onClick={handleRefreshSubscription}
                     disabled={subscriptionLoading}
-                    className="rounded-full border border-orange-200 px-4 py-2 text-xs font-bold text-red-800 hover:bg-orange-100 disabled:opacity-50"
+                    className="rounded-full border border-orange-200 px-4 py-2 text-xs font-bold text-red-800 hover:bg-orange-100 disabled:opacity-50 dark:border-slate-600 dark:text-orange-300 dark:hover:bg-slate-700"
                   >
                     {subscriptionLoading ? "Checking..." : "Refresh Status"}
                   </button>
                 </div>
 
                 {subscriptionLoading ? (
-                  <p className="mt-4 text-sm text-stone-500">
+                  <p className="mt-4 text-sm text-stone-500 dark:text-slate-400">
                     Checking your subscription...
                   </p>
                 ) : (
@@ -1948,8 +1935,8 @@ export default function VendorDashboard() {
                       <span
                         className={`rounded-full px-4 py-2 text-sm font-bold ${
                           isPremium
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-stone-100 text-stone-700"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                            : "bg-stone-100 text-stone-700 dark:bg-slate-700 dark:text-slate-200"
                         }`}
                       >
                         {isPremium
@@ -1960,16 +1947,16 @@ export default function VendorDashboard() {
                       </span>
 
                       {isPremium && (
-                        <span className="text-sm font-semibold text-emerald-700">
+                        <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                           Your Premium subscription is active.
                         </span>
                       )}
                     </div>
 
                     {subscription?.currentPeriodEnd && (
-                      <p className="mt-3 text-sm text-stone-600">
+                      <p className="mt-3 text-sm text-stone-600 dark:text-slate-300">
                         Current period ends:{" "}
-                        <span className="font-semibold text-stone-800">
+                        <span className="font-semibold text-stone-800 dark:text-slate-100">
                           {formatSubscriptionDate(
                             subscription.currentPeriodEnd
                           )}
@@ -1982,19 +1969,19 @@ export default function VendorDashboard() {
                 {subscriptionError && (
                   <div
                     role="alert"
-                    className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                    className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
                   >
                     {subscriptionError}
                   </div>
                 )}
 
                 {!isPremium && (
-                  <div className="mt-6 border-t border-orange-200 pt-5">
-                    <h4 className="font-bold text-red-950">
+                  <div className="mt-6 border-t border-orange-200 pt-5 dark:border-slate-700">
+                    <h4 className="font-bold text-red-950 dark:text-slate-100">
                       Upgrade to Premium
                     </h4>
 
-                    <p className="mt-2 text-sm leading-6 text-stone-600">
+                    <p className="mt-2 text-sm leading-6 text-stone-600 dark:text-slate-300">
                       Your Premium status will only activate after
                       the server verifies the subscription with Stripe.
                     </p>
@@ -2003,7 +1990,7 @@ export default function VendorDashboard() {
                       type="button"
                       onClick={() => void handleSubscribe()}
                       disabled={checkoutLoading || subscriptionLoading}
-                      className="mt-5 w-full rounded-xl bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                      className="mt-5 w-full rounded-xl bg-red-800 px-6 py-3 font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-orange-600 dark:hover:bg-orange-500 dark:hover:text-slate-950 sm:w-auto"
                     >
                       {checkoutLoading
                         ? "Preparing Checkout..."
@@ -2013,8 +2000,8 @@ export default function VendorDashboard() {
                 )}
 
                 {isPremium && (
-                  <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                    <p className="text-sm font-bold text-emerald-800">
+                  <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                    <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
                       Premium features are enabled for your account.
                     </p>
                   </div>
