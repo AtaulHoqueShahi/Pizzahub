@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -246,6 +247,17 @@ function getNextVendorStatuses(status?: string | null) {
   const currentStatus = getCurrentVendorStatus(status);
 
   return VENDOR_STATUS_TRANSITIONS[currentStatus] || [];
+}
+
+// An overall cancelled/delivered order is always terminal,
+// even if an older item record contains a different vendorStatus.
+function isTerminalOrderStatus(status?: string | null) {
+  const normalizedStatus = String(status || "").toLowerCase();
+
+  return (
+    normalizedStatus === "cancelled" ||
+    normalizedStatus === "delivered"
+  );
 }
 
 async function getVendorToken(): Promise<string> {
@@ -565,7 +577,8 @@ export default function VendorDashboard() {
     const pendingOrders = orders.filter((order) =>
       order.items.some(
         (item) =>
-          getCurrentVendorStatus(item.vendorStatus) === "pending"
+          getCurrentVendorStatus(item.vendorStatus) === "pending" &&
+          !isTerminalOrderStatus(order.status)
       )
     ).length;
 
@@ -574,7 +587,8 @@ export default function VendorDashboard() {
         total +
         order.items.filter(
           (item) =>
-            getCurrentVendorStatus(item.vendorStatus) === "delivered"
+            getCurrentVendorStatus(item.vendorStatus) === "delivered" ||
+            String(order.status || "").toLowerCase() === "delivered"
         ).length,
       0
     );
@@ -888,6 +902,17 @@ export default function VendorDashboard() {
     item: VendorOrderItem,
     newStatus: string
   ) => {
+    // First check the overall order status.
+    // Cancelled and delivered orders cannot be changed.
+    if (isTerminalOrderStatus(order.status)) {
+      setError(
+        `This order is already ${formatStatus(
+          String(order.status)
+        )} and cannot be changed.`
+      );
+      return;
+    }
+
     const currentStatus = getCurrentVendorStatus(
       item.vendorStatus
     );
@@ -993,6 +1018,9 @@ export default function VendorDashboard() {
           ? err.message
           : "Failed to update order status."
       );
+
+      // Reload server data after a failed status change.
+      void loadOrders();
     } finally {
       setUpdatingItemKey(null);
     }
@@ -1619,6 +1647,14 @@ export default function VendorDashboard() {
                         <p className="mt-1 text-xs text-stone-500">
                           {formatDate(order.createdAt)}
                         </p>
+
+                        {order.status && (
+                          <span
+                            className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(order.status)}`}
+                          >
+                            Order: {formatStatus(order.status)}
+                          </span>
+                        )}
                       </div>
 
                       <div className="rounded-xl bg-[#fff4e5] px-4 py-3">
@@ -1675,13 +1711,25 @@ export default function VendorDashboard() {
                         {order.items.map((item, index) => {
                           const itemKey = `${order._id}:${item.menuItemId}`;
 
-                          const currentStatus =
-                            getCurrentVendorStatus(item.vendorStatus);
+                          // Treat the overall order status as authoritative
+                          // for terminal orders.
+                          const orderStatus = String(
+                            order.status || ""
+                          ).toLowerCase();
 
-                          const allowedStatuses =
-                            getNextVendorStatuses(currentStatus);
+                          const isOrderTerminal =
+                            isTerminalOrderStatus(orderStatus);
+
+                          const currentStatus = isOrderTerminal
+                            ? orderStatus
+                            : getCurrentVendorStatus(item.vendorStatus);
+
+                          const allowedStatuses = isOrderTerminal
+                            ? []
+                            : getNextVendorStatuses(currentStatus);
 
                           const isTerminal =
+                            isOrderTerminal ||
                             allowedStatuses.length === 0;
 
                           return (
@@ -1763,7 +1811,7 @@ export default function VendorDashboard() {
                                       {formatStatus(currentStatus)}
                                     </span>
 
-                                    {currentStatus === "pending" && (
+                                    {currentStatus === "pending" && !isTerminal && (
                                       <span className="text-xs text-stone-500">
                                         Accept or reject this order once.
                                       </span>
@@ -1771,7 +1819,7 @@ export default function VendorDashboard() {
 
                                     {isTerminal && (
                                       <span className="text-xs font-medium text-stone-500">
-                                        This order item is completed and locked.
+                                        This order is completed or cancelled and locked.
                                       </span>
                                     )}
                                   </div>
