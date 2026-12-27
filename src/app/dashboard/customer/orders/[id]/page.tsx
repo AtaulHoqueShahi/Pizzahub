@@ -26,6 +26,7 @@ type Order = {
   status: string;
   paymentStatus?: string;
   paymentMethod?: string;
+  deliveryDate?: string;
   deliveryAddress?: string;
   contactPhone?: string;
   notes?: string;
@@ -56,6 +57,29 @@ function formatDate(value: string) {
   }).format(date);
 }
 
+// Format YYYY-MM-DD without timezone shifting.
+function formatDeliveryDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "Not specified";
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat("en-BD", {
+    dateStyle: "medium",
+  }).format(date);
+}
+
 function formatStatus(status: string) {
   return status
     .replace(/_/g, " ")
@@ -66,14 +90,22 @@ function getStatusClass(status: string) {
   switch (status.toLowerCase()) {
     case "delivered":
       return "bg-emerald-100 text-emerald-800";
+
     case "cancelled":
       return "bg-red-100 text-red-800";
+
     case "out_for_delivery":
       return "bg-blue-100 text-blue-800";
+
+    case "ready_for_pickup":
+      return "bg-indigo-100 text-indigo-800";
+
     case "preparing":
       return "bg-amber-100 text-amber-800";
+
     case "confirmed":
       return "bg-orange-100 text-orange-800";
+
     default:
       return "bg-stone-100 text-stone-700";
   }
@@ -89,11 +121,18 @@ function OrderDetailsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // =====================================================
+  // LOAD ORDER DETAILS
+  // =====================================================
+
   const loadOrder = useCallback(async () => {
     try {
       const sessionResult = await authClient.getSession();
 
-      if (sessionResult.error || !sessionResult.data?.user) {
+      if (
+        sessionResult.error ||
+        !sessionResult.data?.user
+      ) {
         router.replace("/login");
         return;
       }
@@ -107,7 +146,9 @@ function OrderDetailsContent() {
       const tokenData = await tokenResponse.json();
 
       if (!tokenResponse.ok || !tokenData.token) {
-        throw new Error("Unable to retrieve authentication token.");
+        throw new Error(
+          "Unable to retrieve authentication token."
+        );
       }
 
       const response = await fetch(
@@ -144,6 +185,10 @@ function OrderDetailsContent() {
     }
   }, [orderId, router]);
 
+  // =====================================================
+  // INITIAL LOAD
+  // =====================================================
+
   useEffect(() => {
     let active = true;
 
@@ -159,17 +204,26 @@ function OrderDetailsContent() {
     };
   }, [loadOrder]);
 
+  // =====================================================
+  // RETRY
+  // =====================================================
+
   const handleRetry = () => {
     setLoading(true);
     setError("");
     void loadOrder();
   };
 
+  // =====================================================
+  // LOADING SCREEN
+  // =====================================================
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-5">
         <div className="text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
           <p className="mt-4 font-semibold text-stone-600">
             Loading order details...
           </p>
@@ -177,6 +231,10 @@ function OrderDetailsContent() {
       </main>
     );
   }
+
+  // =====================================================
+  // ERROR SCREEN
+  // =====================================================
 
   if (error || !order) {
     return (
@@ -213,10 +271,15 @@ function OrderDetailsContent() {
     );
   }
 
+  // =====================================================
+  // ORDER DETAILS UI
+  // =====================================================
+
   return (
     <main className="min-h-screen bg-[#faf7f2] px-5 py-8 md:px-8">
       <div className="mx-auto max-w-5xl">
 
+        {/* PAGE HEADER */}
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
             <Link
@@ -243,6 +306,7 @@ function OrderDetailsContent() {
           </Link>
         </div>
 
+        {/* ORDER HEADER */}
         <section className="rounded-3xl bg-[#fff0dc] p-6 md:p-8">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div>
@@ -269,6 +333,7 @@ function OrderDetailsContent() {
 
         <div className="mt-6 grid gap-6 md:grid-cols-2">
 
+          {/* ORDERED ITEMS */}
           <section className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:col-span-2">
             <h2 className="text-xl font-black text-red-950">
               Ordered Items
@@ -307,6 +372,7 @@ function OrderDetailsContent() {
             <div className="mt-6 space-y-3 border-t border-orange-100 pt-5">
               <div className="flex justify-between text-sm text-stone-600">
                 <span>Subtotal</span>
+
                 <span className="font-semibold text-stone-800">
                   {formatCurrency(order.subtotal)}
                 </span>
@@ -324,12 +390,24 @@ function OrderDetailsContent() {
             </div>
           </section>
 
+          {/* DELIVERY INFORMATION */}
           <section className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-black text-red-950">
               Delivery Information
             </h2>
 
-            <div className="mt-5 space-y-4">
+            <div className="mt-5 space-y-5">
+
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                  Delivery Date
+                </p>
+
+                <p className="mt-2 font-bold text-red-900">
+                  {formatDeliveryDate(order.deliveryDate)}
+                </p>
+              </div>
+
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                   Delivery Address
@@ -353,7 +431,7 @@ function OrderDetailsContent() {
               {order.notes && (
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                    Additional Notes
+                    Additional Message
                   </p>
 
                   <p className="mt-2 leading-6 text-stone-700">
@@ -364,12 +442,14 @@ function OrderDetailsContent() {
             </div>
           </section>
 
+          {/* PAYMENT INFORMATION */}
           <section className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-black text-red-950">
               Payment Information
             </h2>
 
-            <div className="mt-5 space-y-4">
+            <div className="mt-5 space-y-5">
+
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                   Payment Method
@@ -397,15 +477,17 @@ function OrderDetailsContent() {
                   Order Status
                 </p>
 
-                <p className="mt-2 font-semibold text-stone-800">
+                <span
+                  className={`mt-2 inline-flex rounded-full px-4 py-2 text-sm font-bold ${getStatusClass(order.status)}`}
+                >
                   {formatStatus(order.status)}
-                </p>
+                </span>
               </div>
             </div>
           </section>
-
         </div>
 
+        {/* FOOTER ACTIONS */}
         <div className="mt-7 flex flex-wrap justify-center gap-4">
           <Link
             href="/dashboard/customer"
@@ -421,11 +503,14 @@ function OrderDetailsContent() {
             Continue Shopping
           </Link>
         </div>
-
       </div>
     </main>
   );
 }
+
+// =====================================================
+// PAGE WITH SUSPENSE
+// =====================================================
 
 export default function OrderDetailsPage() {
   return (

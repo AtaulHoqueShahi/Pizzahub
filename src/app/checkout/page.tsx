@@ -3,21 +3,42 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { useCart } from "../../context/CartContext";
 import { authClient } from "../../lib/auth-client";
 import API_URL from "../../lib/api";
 
-export default function CheckoutPage() {
-  const router = useRouter();
+// Get the current date in Bangladesh timezone.
+// This function is called only from event handlers.
+function getTodayInBangladesh(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
 
+  const values: Record<string, string> = {};
+
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = part.value;
+    }
+  }
+
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+export default function CheckoutPage() {
   const {
     cart,
     totalItems,
     totalPrice,
     clearCart,
   } = useCart();
+
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [minimumDeliveryDate, setMinimumDeliveryDate] = useState("");
 
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -27,15 +48,33 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
 
+  // =====================================================
+  // HANDLE ORDER SUBMISSION
+  // =====================================================
+
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
-
     setError("");
+
+    if (loading) return;
 
     if (cart.length === 0) {
       setError("Your cart is empty. Please add pizzas first.");
+      return;
+    }
+
+    // Calculate today's date inside the event handler.
+    const today = getTodayInBangladesh();
+
+    if (!deliveryDate) {
+      setError("Please select a delivery date.");
+      return;
+    }
+
+    if (deliveryDate < today) {
+      setError("Delivery date cannot be in the past.");
       return;
     }
 
@@ -44,7 +83,9 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (!/^[+\d][\d\s()-]{6,19}$/.test(contactPhone.trim())) {
+    if (
+      !/^[+\d][\d\s()-]{6,19}$/.test(contactPhone.trim())
+    ) {
       setError("Please enter a valid contact phone number.");
       return;
     }
@@ -57,10 +98,13 @@ export default function CheckoutPage() {
     setLoading(true);
 
     try {
-      // Check the current authenticated user.
+      // Check authenticated user.
       const sessionResult = await authClient.getSession();
 
-      if (sessionResult.error || !sessionResult.data?.user) {
+      if (
+        sessionResult.error ||
+        !sessionResult.data?.user
+      ) {
         setError("Please login before placing your order.");
         return;
       }
@@ -74,16 +118,20 @@ export default function CheckoutPage() {
         return;
       }
 
-      // Retrieve the JWT token from Better Auth.
-      const { data: tokenData, error: tokenError } =
-        await authClient.token();
+      // Retrieve Better Auth JWT.
+      const {
+        data: tokenData,
+        error: tokenError,
+      } = await authClient.token();
 
       if (tokenError || !tokenData?.token) {
-        setError("Authentication token unavailable. Please login again.");
+        setError(
+          "Authentication token unavailable. Please login again."
+        );
         return;
       }
 
-      // Send the order to the backend.
+      // Send order to backend.
       const response = await fetch(`${API_URL}/api/orders`, {
         method: "POST",
         headers: {
@@ -96,6 +144,7 @@ export default function CheckoutPage() {
             menuItemId: item._id,
             quantity: item.quantity,
           })),
+          deliveryDate,
           deliveryAddress: deliveryAddress.trim(),
           contactPhone: contactPhone.trim(),
           notes: notes.trim(),
@@ -110,13 +159,13 @@ export default function CheckoutPage() {
         );
       }
 
-      // Clear the cart only after successful order placement.
+      // Clear cart only after successful order placement.
       setOrderNumber(
-        result.order?.orderNumber || "Order placed successfully"
+        result.order?.orderNumber ||
+          "Order placed successfully"
       );
 
       clearCart();
-
     } catch (err) {
       console.error("Checkout error:", err);
 
@@ -130,7 +179,10 @@ export default function CheckoutPage() {
     }
   };
 
-  // Successful order confirmation.
+  // =====================================================
+  // ORDER SUCCESS SCREEN
+  // =====================================================
+
   if (orderNumber) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-5 py-12">
@@ -155,6 +207,14 @@ export default function CheckoutPage() {
 
             <p className="mt-2 break-all text-xl font-black text-red-800">
               {orderNumber}
+            </p>
+
+            <p className="mt-4 text-sm font-semibold text-stone-600">
+              Delivery Date
+            </p>
+
+            <p className="mt-1 font-bold text-red-900">
+              {deliveryDate}
             </p>
           </div>
 
@@ -182,7 +242,10 @@ export default function CheckoutPage() {
     );
   }
 
-  // Empty cart.
+  // =====================================================
+  // EMPTY CART
+  // =====================================================
+
   if (cart.length === 0) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-5 py-12">
@@ -206,6 +269,10 @@ export default function CheckoutPage() {
     );
   }
 
+  // =====================================================
+  // CHECKOUT PAGE
+  // =====================================================
+
   return (
     <main className="min-h-screen bg-[#faf7f2]">
       <section className="border-b border-orange-100 bg-[#fff4e5]">
@@ -226,7 +293,7 @@ export default function CheckoutPage() {
 
       <div className="mx-auto grid max-w-7xl gap-8 px-6 py-10 lg:grid-cols-3">
 
-        {/* Delivery Information */}
+        {/* DELIVERY INFORMATION */}
         <section className="lg:col-span-2">
           <div className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm sm:p-8">
             <h2 className="text-2xl font-black text-red-950">
@@ -237,6 +304,41 @@ export default function CheckoutPage() {
               onSubmit={handleSubmit}
               className="mt-7 space-y-6"
             >
+              {/* Delivery Date */}
+              <div>
+                <label
+                  htmlFor="deliveryDate"
+                  className="mb-2 block text-sm font-bold text-stone-700"
+                >
+                  Delivery Date
+                </label>
+
+                <input
+                  id="deliveryDate"
+                  type="date"
+                  value={deliveryDate}
+                  min={minimumDeliveryDate || undefined}
+                  onFocus={() => {
+                    if (!minimumDeliveryDate) {
+                      setMinimumDeliveryDate(
+                        getTodayInBangladesh()
+                      );
+                    }
+                  }}
+                  onChange={(event) =>
+                    setDeliveryDate(event.target.value)
+                  }
+                  required
+                  disabled={loading}
+                  className="w-full rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700 disabled:bg-stone-100"
+                />
+
+                <p className="mt-2 text-xs text-stone-500">
+                  Select today or a future delivery date.
+                </p>
+              </div>
+
+              {/* Delivery Address */}
               <div>
                 <label
                   htmlFor="deliveryAddress"
@@ -248,18 +350,20 @@ export default function CheckoutPage() {
                 <textarea
                   id="deliveryAddress"
                   value={deliveryAddress}
-                  onChange={(e) =>
-                    setDeliveryAddress(e.target.value)
+                  onChange={(event) =>
+                    setDeliveryAddress(event.target.value)
                   }
                   placeholder="Enter your full delivery address"
                   minLength={5}
                   maxLength={300}
                   required
                   rows={4}
-                  className="w-full resize-none rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700"
+                  disabled={loading}
+                  className="w-full resize-none rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700 disabled:bg-stone-100"
                 />
               </div>
 
+              {/* Contact Phone */}
               <div>
                 <label
                   htmlFor="contactPhone"
@@ -272,35 +376,41 @@ export default function CheckoutPage() {
                   id="contactPhone"
                   type="tel"
                   value={contactPhone}
-                  onChange={(e) =>
-                    setContactPhone(e.target.value)
+                  onChange={(event) =>
+                    setContactPhone(event.target.value)
                   }
                   placeholder="01XXXXXXXXX"
                   maxLength={20}
                   required
-                  className="w-full rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700"
+                  disabled={loading}
+                  className="w-full rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700 disabled:bg-stone-100"
                 />
               </div>
 
+              {/* Additional Message */}
               <div>
                 <label
                   htmlFor="notes"
                   className="mb-2 block text-sm font-bold text-stone-700"
                 >
-                  Additional Notes (Optional)
+                  Additional Message (Optional)
                 </label>
 
                 <textarea
                   id="notes"
                   value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
+                  onChange={(event) =>
+                    setNotes(event.target.value)
+                  }
                   placeholder="Any special delivery instructions?"
                   maxLength={500}
                   rows={3}
-                  className="w-full resize-none rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700"
+                  disabled={loading}
+                  className="w-full resize-none rounded-xl border border-orange-200 px-4 py-3 outline-none transition focus:border-red-700 disabled:bg-stone-100"
                 />
               </div>
 
+              {/* Payment Method */}
               <div className="rounded-2xl bg-orange-50 p-5">
                 <p className="font-bold text-red-950">
                   Payment Method
@@ -311,6 +421,7 @@ export default function CheckoutPage() {
                 </p>
               </div>
 
+              {/* Error Message */}
               {error && (
                 <div
                   role="alert"
@@ -318,7 +429,7 @@ export default function CheckoutPage() {
                 >
                   {error}
 
-                  {error.includes("login") && (
+                  {error.toLowerCase().includes("login") && (
                     <Link
                       href="/login"
                       className="ml-2 font-bold underline"
@@ -329,6 +440,7 @@ export default function CheckoutPage() {
                 </div>
               )}
 
+              {/* Submit Order */}
               <button
                 type="submit"
                 disabled={loading}
@@ -342,7 +454,7 @@ export default function CheckoutPage() {
           </div>
         </section>
 
-        {/* Order Summary */}
+        {/* ORDER SUMMARY */}
         <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-6 shadow-sm">
           <h2 className="text-xl font-black text-red-950">
             Order Summary
@@ -375,6 +487,7 @@ export default function CheckoutPage() {
 
           <div className="flex justify-between text-stone-600">
             <span>Total Items</span>
+
             <span className="font-bold text-stone-900">
               {totalItems}
             </span>
@@ -382,6 +495,7 @@ export default function CheckoutPage() {
 
           <div className="mt-4 flex justify-between text-stone-600">
             <span>Subtotal</span>
+
             <span className="font-bold text-stone-900">
               ${totalPrice.toFixed(2)}
             </span>
@@ -391,6 +505,7 @@ export default function CheckoutPage() {
 
           <div className="flex justify-between text-lg font-black text-red-950">
             <span>Total</span>
+
             <span>${totalPrice.toFixed(2)}</span>
           </div>
 

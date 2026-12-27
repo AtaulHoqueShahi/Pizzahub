@@ -26,15 +26,24 @@ type Order = {
   status: string;
   paymentStatus?: string;
   paymentMethod?: string;
+  deliveryDate?: string;
   deliveryAddress?: string;
   contactPhone?: string;
+  notes?: string;
   createdAt: string;
+  updatedAt?: string;
 };
 
 type OrdersResponse = {
   success: boolean;
   message?: string;
   orders?: Order[];
+};
+
+type CancelResponse = {
+  success: boolean;
+  message?: string;
+  order?: Order;
 };
 
 const navigation = [
@@ -60,6 +69,27 @@ function formatDate(value: string) {
   }).format(date);
 }
 
+function formatDeliveryDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "Not specified";
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat("en-BD", {
+    dateStyle: "medium",
+  }).format(date);
+}
+
 function formatStatus(status: string) {
   return status
     .replace(/_/g, " ")
@@ -70,17 +100,45 @@ function getStatusClass(status: string) {
   switch (status.toLowerCase()) {
     case "delivered":
       return "bg-emerald-100 text-emerald-800";
+
     case "cancelled":
       return "bg-red-100 text-red-800";
+
     case "out_for_delivery":
       return "bg-blue-100 text-blue-800";
+
+    case "ready_for_pickup":
+      return "bg-indigo-100 text-indigo-800";
+
     case "preparing":
       return "bg-amber-100 text-amber-800";
+
     case "confirmed":
       return "bg-orange-100 text-orange-800";
+
     default:
       return "bg-stone-100 text-stone-700";
   }
+}
+
+// =====================================================
+// GET AUTHENTICATION TOKEN
+// =====================================================
+
+async function getAuthToken(): Promise<string> {
+  const tokenResponse = await fetch("/api/auth/token", {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  const tokenData = await tokenResponse.json();
+
+  if (!tokenResponse.ok || !tokenData.token) {
+    throw new Error("Unable to retrieve authentication token.");
+  }
+
+  return tokenData.token;
 }
 
 export default function CustomerDashboard() {
@@ -88,14 +146,25 @@ export default function CustomerDashboard() {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [customerName, setCustomerName] = useState("Customer");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [cancellingOrderId, setCancellingOrderId] = useState("");
+  const [cancelError, setCancelError] = useState("");
+
+  // =====================================================
+  // LOAD CUSTOMER ORDERS
+  // =====================================================
 
   const loadOrders = useCallback(async () => {
     try {
       const sessionResult = await authClient.getSession();
 
-      if (sessionResult.error || !sessionResult.data?.user) {
+      if (
+        sessionResult.error ||
+        !sessionResult.data?.user
+      ) {
         router.replace("/login");
         return;
       }
@@ -107,30 +176,25 @@ export default function CustomerDashboard() {
 
       setCustomerName(user.name || user.email || "Customer");
 
-      const tokenResponse = await fetch("/api/auth/token", {
-        method: "GET",
-        credentials: "include",
-        cache: "no-store",
-      });
+      const token = await getAuthToken();
 
-      const tokenData = await tokenResponse.json();
-
-      if (!tokenResponse.ok || !tokenData.token) {
-        throw new Error("Unable to retrieve authentication token.");
-      }
-
-      const response = await fetch(`${API_URL}/api/orders/my`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${tokenData.token}`,
-        },
-        cache: "no-store",
-      });
+      const response = await fetch(
+        `${API_URL}/api/orders/my`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
 
       const result: OrdersResponse = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Failed to load orders.");
+        throw new Error(
+          result.message || "Failed to load orders."
+        );
       }
 
       setOrders(result.orders || []);
@@ -148,32 +212,115 @@ export default function CustomerDashboard() {
     }
   }, [router]);
 
-  useEffect(() => {
-    let active = true;
+  // =====================================================
+  // INITIAL LOAD
+  // Schedule the request outside the synchronous effect body.
+  // =====================================================
 
-    const task = Promise.resolve().then(() => {
-      if (active) {
-        return loadOrders();
-      }
-    });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadOrders();
+    }, 0);
 
     return () => {
-      active = false;
-      void task;
+      window.clearTimeout(timer);
     };
   }, [loadOrders]);
+
+  // =====================================================
+  // REFRESH ORDERS
+  // =====================================================
 
   const handleRefresh = () => {
     setLoading(true);
     setError("");
+    setCancelError("");
+
     void loadOrders();
   };
+
+  // =====================================================
+  // CANCEL PENDING ORDER
+  // =====================================================
+
+  const handleCancelOrder = async (order: Order) => {
+    if (order.status.toLowerCase() !== "pending") {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to cancel order ${order.orderNumber}?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setCancellingOrderId(order._id);
+    setCancelError("");
+
+    try {
+      const token = await getAuthToken();
+
+      const response = await fetch(
+        `${API_URL}/api/orders/${order._id}/cancel`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
+
+      const result: CancelResponse = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to cancel order."
+        );
+      }
+
+      setOrders((currentOrders) =>
+        currentOrders.map((currentOrder) =>
+          currentOrder._id === order._id
+            ? {
+                ...currentOrder,
+                ...(result.order || {}),
+                status: result.order?.status || "cancelled",
+              }
+            : currentOrder
+        )
+      );
+    } catch (err) {
+      console.error("Cancel order error:", err);
+
+      setCancelError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while cancelling the order."
+      );
+    } finally {
+      setCancellingOrderId("");
+    }
+  };
+
+  // =====================================================
+  // DASHBOARD UI
+  // =====================================================
 
   return (
     <main className="min-h-screen bg-[#faf7f2]">
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 md:grid-cols-[250px_1fr] md:px-8">
+
+        {/* SIDEBAR */}
         <aside className="h-fit rounded-3xl border border-orange-100 bg-white p-5 shadow-sm">
-          <Link href="/" className="text-2xl font-black text-red-950">
+          <Link
+            href="/"
+            className="text-2xl font-black text-red-950"
+          >
             PizzaHub
           </Link>
 
@@ -201,9 +348,11 @@ export default function CustomerDashboard() {
             <p className="text-sm font-bold text-red-950">
               Ready for pizza?
             </p>
+
             <p className="mt-1 text-sm leading-6 text-stone-600">
               Browse the menu and find something you love.
             </p>
+
             <Link
               href="/menu"
               className="mt-4 inline-flex text-sm font-bold text-red-800 underline underline-offset-4"
@@ -213,7 +362,10 @@ export default function CustomerDashboard() {
           </div>
         </aside>
 
+        {/* MAIN CONTENT */}
         <div>
+
+          {/* OVERVIEW */}
           <section
             id="overview"
             className="rounded-3xl bg-[#fff0dc] px-6 py-8 md:px-9 md:py-10"
@@ -236,6 +388,7 @@ export default function CustomerDashboard() {
                 <p className="text-sm font-medium text-stone-500">
                   Total Orders
                 </p>
+
                 <p className="mt-1 text-2xl font-black text-red-900">
                   {loading ? "..." : orders.length}
                 </p>
@@ -243,6 +396,7 @@ export default function CustomerDashboard() {
             </div>
           </section>
 
+          {/* MY ORDERS */}
           <section
             id="orders"
             className="mt-6 rounded-3xl border border-orange-100 bg-white p-6 shadow-sm md:p-8"
@@ -252,9 +406,11 @@ export default function CustomerDashboard() {
                 <p className="text-sm font-bold uppercase tracking-widest text-orange-700">
                   Order history
                 </p>
+
                 <h2 className="mt-2 text-2xl font-black text-red-950">
                   My Orders
                 </h2>
+
                 <p className="mt-2 text-sm text-stone-500">
                   View your orders and check their delivery status.
                 </p>
@@ -264,7 +420,7 @@ export default function CustomerDashboard() {
                 <button
                   type="button"
                   onClick={handleRefresh}
-                  disabled={loading}
+                  disabled={loading || Boolean(cancellingOrderId)}
                   className="rounded-full border border-orange-200 px-5 py-3 text-sm font-bold text-red-800 transition hover:bg-orange-50 disabled:opacity-50"
                 >
                   {loading ? "Refreshing..." : "Refresh"}
@@ -279,15 +435,18 @@ export default function CustomerDashboard() {
               </div>
             </div>
 
+            {/* LOADING */}
             {loading && (
               <div className="mt-7 rounded-2xl bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-orange-200 border-t-red-800" />
+
                 <p className="mt-4 text-sm font-medium text-stone-600">
                   Loading your orders...
                 </p>
               </div>
             )}
 
+            {/* LOAD ERROR */}
             {!loading && error && (
               <div
                 role="alert"
@@ -296,7 +455,11 @@ export default function CustomerDashboard() {
                 <h3 className="font-bold text-red-900">
                   Unable to load orders
                 </h3>
-                <p className="mt-2 text-sm text-red-700">{error}</p>
+
+                <p className="mt-2 text-sm text-red-700">
+                  {error}
+                </p>
+
                 <button
                   type="button"
                   onClick={handleRefresh}
@@ -307,18 +470,22 @@ export default function CustomerDashboard() {
               </div>
             )}
 
+            {/* EMPTY ORDERS */}
             {!loading && !error && orders.length === 0 && (
               <div className="mt-7 rounded-2xl border border-dashed border-orange-200 bg-[#fffaf3] px-5 py-12 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-2xl">
                   🍕
                 </div>
+
                 <h3 className="mt-4 text-lg font-bold text-red-950">
                   No orders to show
                 </h3>
+
                 <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-600">
-                  You haven&apos;t placed any orders yet. Explore our menu
-                  and discover your next favorite pizza.
+                  You haven&apos;t placed any orders yet. Explore our
+                  menu and discover your next favorite pizza.
                 </p>
+
                 <Link
                   href="/menu"
                   className="mt-5 inline-flex rounded-xl bg-red-800 px-5 py-3 text-sm font-bold text-white hover:bg-red-900"
@@ -328,6 +495,17 @@ export default function CustomerDashboard() {
               </div>
             )}
 
+            {/* CANCELLATION ERROR */}
+            {!loading && !error && cancelError && (
+              <div
+                role="alert"
+                className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {cancelError}
+              </div>
+            )}
+
+            {/* ORDER LIST */}
             {!loading && !error && orders.length > 0 && (
               <div className="mt-7 space-y-5">
                 {orders.map((order) => (
@@ -335,14 +513,17 @@ export default function CustomerDashboard() {
                     key={order._id}
                     className="rounded-2xl border border-orange-100 p-5 transition hover:border-orange-300"
                   >
+                    {/* ORDER HEADER */}
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
                           Order Number
                         </p>
+
                         <h3 className="mt-1 text-lg font-black text-red-950">
                           {order.orderNumber}
                         </h3>
+
                         <p className="mt-1 text-xs text-stone-500">
                           {formatDate(order.createdAt)}
                         </p>
@@ -355,6 +536,7 @@ export default function CustomerDashboard() {
                       </span>
                     </div>
 
+                    {/* ORDERED ITEMS */}
                     <div className="mt-5 border-t border-orange-100 pt-5">
                       <h4 className="text-sm font-bold text-red-950">
                         Ordered Items
@@ -370,11 +552,13 @@ export default function CustomerDashboard() {
                               <p className="font-bold text-stone-800">
                                 {item.itemName}
                               </p>
+
                               <p className="mt-1 text-sm text-stone-500">
                                 Quantity: {item.quantity} ×{" "}
                                 {formatCurrency(item.unitPrice)}
                               </p>
                             </div>
+
                             <p className="font-bold text-red-900">
                               {formatCurrency(item.lineTotal)}
                             </p>
@@ -383,45 +567,121 @@ export default function CustomerDashboard() {
                       </div>
                     </div>
 
-                    <div className="mt-5 flex flex-wrap items-start justify-between gap-4 border-t border-orange-100 pt-5">
-                      <div className="space-y-2 text-sm">
-                        <p className="text-stone-600">
-                          Payment:{" "}
-                          <span className="font-semibold text-stone-800">
-                            {formatStatus(
-                              order.paymentMethod || "cash_on_delivery"
-                            )}
-                          </span>
-                        </p>
-                        <p className="text-stone-600">
-                          Payment Status:{" "}
-                          <span className="font-semibold text-stone-800">
-                            {formatStatus(order.paymentStatus || "unpaid")}
-                          </span>
-                        </p>
-                        {order.deliveryAddress && (
-                          <p className="max-w-md text-stone-600">
-                            Delivery: {order.deliveryAddress}
-                          </p>
-                        )}
-                      </div>
+                    {/* DELIVERY INFORMATION */}
+                    <div className="mt-5 border-t border-orange-100 pt-5">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-3 text-sm">
+                          <div>
+                            <p className="text-stone-500">
+                              Delivery Date
+                            </p>
 
-                      <div className="flex flex-col items-end gap-3">
-                        <div className="text-right">
-                          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
-                            Total Amount
-                          </p>
-                          <p className="mt-1 text-2xl font-black text-red-900">
-                            {formatCurrency(order.total ?? order.subtotal)}
-                          </p>
+                            <p className="mt-1 font-bold text-red-900">
+                              {formatDeliveryDate(order.deliveryDate)}
+                            </p>
+                          </div>
+
+                          {order.deliveryAddress && (
+                            <div>
+                              <p className="text-stone-500">
+                                Delivery Address
+                              </p>
+
+                              <p className="mt-1 font-semibold text-stone-800">
+                                {order.deliveryAddress}
+                              </p>
+                            </div>
+                          )}
+
+                          {order.contactPhone && (
+                            <div>
+                              <p className="text-stone-500">
+                                Contact Phone
+                              </p>
+
+                              <p className="mt-1 font-semibold text-stone-800">
+                                {order.contactPhone}
+                              </p>
+                            </div>
+                          )}
                         </div>
 
+                        <div className="space-y-3 text-sm">
+                          <div>
+                            <p className="text-stone-500">
+                              Payment Method
+                            </p>
+
+                            <p className="mt-1 font-semibold text-stone-800">
+                              {formatStatus(
+                                order.paymentMethod || "cash_on_delivery"
+                              )}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-stone-500">
+                              Payment Status
+                            </p>
+
+                            <p className="mt-1 font-semibold text-stone-800">
+                              {formatStatus(
+                                order.paymentStatus || "unpaid"
+                              )}
+                            </p>
+                          </div>
+
+                          {order.notes && (
+                            <div>
+                              <p className="text-stone-500">
+                                Additional Message
+                              </p>
+
+                              <p className="mt-1 font-semibold text-stone-800">
+                                {order.notes}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* TOTAL AND ACTIONS */}
+                    <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-orange-100 pt-5">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
+                          Total Amount
+                        </p>
+
+                        <p className="mt-1 text-2xl font-black text-red-900">
+                          {formatCurrency(
+                            order.total ?? order.subtotal
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3">
                         <Link
                           href={`/dashboard/customer/orders/${order._id}`}
-                          className="inline-flex rounded-full bg-red-800 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-red-900"
+                          className="inline-flex rounded-full border border-red-800 px-5 py-2.5 text-sm font-bold text-red-800 transition hover:bg-red-50"
                         >
                           View Details
                         </Link>
+
+                        {order.status.toLowerCase() === "pending" && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelOrder(order)}
+                            disabled={
+                              Boolean(cancellingOrderId) || loading
+                            }
+                            className="inline-flex rounded-full bg-red-800 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {cancellingOrderId === order._id
+                              ? "Cancelling..."
+                              : "Cancel Order"}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
