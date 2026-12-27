@@ -25,6 +25,7 @@ type MenuItem = {
   ingredients: string[];
   imageUrl?: string;
   status: string;
+  isAvailable?: boolean;
   createdAt?: string;
 };
 
@@ -283,6 +284,8 @@ export default function VendorDashboard() {
   const [saving, setSaving] = useState(false);
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [availabilityUpdatingId, setAvailabilityUpdatingId] =
+    useState<string | null>(null);
   const [updatingItemKey, setUpdatingItemKey] = useState<string | null>(null);
 
   const [error, setError] = useState("");
@@ -883,6 +886,80 @@ export default function VendorDashboard() {
       );
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  // =====================================================
+  // UPDATE MENU AVAILABILITY
+  // =====================================================
+
+  const handleAvailabilityToggle = async (item: MenuItem) => {
+    if (item.status !== "approved") {
+      setError("Only approved menu items can change availability.");
+      return;
+    }
+
+    const nextAvailability = item.isAvailable === false;
+
+    try {
+      setAvailabilityUpdatingId(item._id);
+      setError("");
+      setNotice("");
+
+      const token = await getVendorToken();
+
+      const response = await fetch(
+        `${API_URL}/api/vendor/menu/${item._id}/availability`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            isAvailable: nextAvailability,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 403) {
+        throw new Error("You are not authorized to update this menu item.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update menu availability."
+        );
+      }
+
+      setMenuItems((previous) =>
+        previous.map((menuItem) =>
+          menuItem._id === item._id
+            ? {
+                ...menuItem,
+                isAvailable: nextAvailability,
+              }
+            : menuItem
+        )
+      );
+
+      setNotice(
+        nextAvailability
+          ? `${item.itemName} is now available to customers.`
+          : `${item.itemName} is now unavailable to customers.`
+      );
+    } catch (err) {
+      console.error("Menu availability error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update menu availability."
+      );
+    } finally {
+      setAvailabilityUpdatingId(null);
     }
   };
 
@@ -1523,7 +1600,47 @@ export default function VendorDashboard() {
                       ))}
                     </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-orange-100 pt-5 dark:border-slate-700">
+                    {/* CUSTOMER AVAILABILITY */}
+                    {item.status === "approved" && (
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-stone-50 p-3 dark:bg-slate-900">
+                        <div>
+                          <p className="text-sm font-bold text-stone-800 dark:text-slate-100">
+                            Customer Availability
+                          </p>
+
+                          <p
+                            className={`mt-1 text-xs font-semibold ${
+                              item.isAvailable === false
+                                ? "text-red-600 dark:text-red-300"
+                                : "text-emerald-700 dark:text-emerald-300"
+                            }`}
+                          >
+                            {item.isAvailable === false
+                              ? "Currently unavailable"
+                              : "Available to customers"}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleAvailabilityToggle(item)}
+                          disabled={availabilityUpdatingId === item._id}
+                          className={`rounded-lg px-3 py-2 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            item.isAvailable === false
+                              ? "bg-emerald-700 hover:bg-emerald-800"
+                              : "bg-red-700 hover:bg-red-800"
+                          }`}
+                        >
+                          {availabilityUpdatingId === item._id
+                            ? "Updating..."
+                            : item.isAvailable === false
+                              ? "Make Available"
+                              : "Mark Unavailable"}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="mt-5 flex items-center justify-between gap-3 border-t border-orange-100 pt-5 dark:border-slate-700">
                       <p className="text-xl font-black text-red-900 dark:text-orange-300">
                         {formatCurrency(item.price)}
                       </p>
