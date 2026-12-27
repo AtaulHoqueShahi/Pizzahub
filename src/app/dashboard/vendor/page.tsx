@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -40,6 +39,7 @@ type VendorOrderItem = {
 type VendorOrder = {
   _id: string;
   orderNumber: string;
+  status?: string;
   items: VendorOrderItem[];
   vendorSubtotal: number;
   deliveryDate?: string;
@@ -113,6 +113,7 @@ const EMPTY_FORM: MenuForm = {
   imageUrl: "",
 };
 
+// All supported vendor item statuses.
 const VENDOR_ITEM_STATUSES = [
   "pending",
   "confirmed",
@@ -121,7 +122,18 @@ const VENDOR_ITEM_STATUSES = [
   "out_for_delivery",
   "delivered",
   "cancelled",
-];
+] as const;
+
+// Only the next permitted transition is available to the Vendor.
+const VENDOR_STATUS_TRANSITIONS: Record<string, string[]> = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["preparing"],
+  preparing: ["ready_for_pickup"],
+  ready_for_pickup: ["out_for_delivery"],
+  out_for_delivery: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
 
 const navigation = [
   { label: "Overview", href: "#overview" },
@@ -217,6 +229,25 @@ function getStatusClass(status: string) {
   }
 }
 
+function getCurrentVendorStatus(status?: string | null) {
+  if (
+    status &&
+    VENDOR_ITEM_STATUSES.includes(
+      status as (typeof VENDOR_ITEM_STATUSES)[number]
+    )
+  ) {
+    return status;
+  }
+
+  return "pending";
+}
+
+function getNextVendorStatuses(status?: string | null) {
+  const currentStatus = getCurrentVendorStatus(status);
+
+  return VENDOR_STATUS_TRANSITIONS[currentStatus] || [];
+}
+
 async function getVendorToken(): Promise<string> {
   const response = await fetch("/api/auth/token", {
     credentials: "include",
@@ -255,12 +286,10 @@ export default function VendorDashboard() {
   const [showForm, setShowForm] = useState(false);
 
   // IMAGE UPLOAD STATES
-
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
 
   // PREMIUM SUBSCRIPTION STATES
-
   const [subscription, setSubscription] =
     useState<VendorSubscription | null>(null);
 
@@ -269,7 +298,9 @@ export default function VendorDashboard() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [subscriptionError, setSubscriptionError] = useState("");
 
+  // =====================================================
   // LOAD VENDOR MENU
+  // =====================================================
 
   const loadMenu = useCallback(async () => {
     try {
@@ -322,7 +353,9 @@ export default function VendorDashboard() {
     }
   }, [router]);
 
+  // =====================================================
   // LOAD VENDOR ORDERS
+  // =====================================================
 
   const loadOrders = useCallback(async () => {
     try {
@@ -363,7 +396,9 @@ export default function VendorDashboard() {
     }
   }, []);
 
+  // =====================================================
   // LOAD VENDOR SUBSCRIPTION STATUS
+  // =====================================================
 
   const loadSubscription = useCallback(async () => {
     try {
@@ -409,7 +444,9 @@ export default function VendorDashboard() {
     }
   }, []);
 
+  // =====================================================
   // START STRIPE CHECKOUT
+  // =====================================================
 
   const handleSubscribe = async () => {
     try {
@@ -462,7 +499,9 @@ export default function VendorDashboard() {
     }
   };
 
+  // =====================================================
   // INITIAL DATA LOADING
+  // =====================================================
 
   useEffect(() => {
     let active = true;
@@ -480,7 +519,9 @@ export default function VendorDashboard() {
     };
   }, [loadMenu, loadOrders, loadSubscription]);
 
+  // =====================================================
   // HANDLE STRIPE RETURN URL
+  // =====================================================
 
   useEffect(() => {
     let active = true;
@@ -511,7 +552,9 @@ export default function VendorDashboard() {
     };
   }, [loadSubscription]);
 
+  // =====================================================
   // DASHBOARD STATISTICS
+  // =====================================================
 
   const statistics = useMemo(() => {
     const totalOrderItems = orders.reduce(
@@ -520,29 +563,37 @@ export default function VendorDashboard() {
     );
 
     const pendingOrders = orders.filter((order) =>
-      order.items.some((item) => item.vendorStatus === "pending")
+      order.items.some(
+        (item) =>
+          getCurrentVendorStatus(item.vendorStatus) === "pending"
+      )
     ).length;
 
     const completedItems = orders.reduce(
       (total, order) =>
         total +
         order.items.filter(
-          (item) => item.vendorStatus === "delivered"
+          (item) =>
+            getCurrentVendorStatus(item.vendorStatus) === "delivered"
         ).length,
       0
     );
 
     return {
       total: menuItems.length,
+
       approved: menuItems.filter(
         (item) => item.status === "approved"
       ).length,
+
       pending: menuItems.filter(
         (item) => item.status === "pending"
       ).length,
+
       rejected: menuItems.filter(
         (item) => item.status === "rejected"
       ).length,
+
       totalOrders: orders.length,
       totalOrderItems,
       pendingOrders,
@@ -550,7 +601,9 @@ export default function VendorDashboard() {
     };
   }, [menuItems, orders]);
 
+  // =====================================================
   // IMAGE SELECTION AND PREVIEW
+  // =====================================================
 
   const handleImageChange = (
     event: ChangeEvent<HTMLInputElement>
@@ -596,7 +649,9 @@ export default function VendorDashboard() {
     reader.readAsDataURL(file);
   };
 
+  // =====================================================
   // MENU FORM
+  // =====================================================
 
   const updateField = (
     field: keyof MenuForm,
@@ -616,7 +671,9 @@ export default function VendorDashboard() {
     setImagePreview("");
   };
 
+  // =====================================================
   // UPLOAD IMAGE TO IMGBB
+  // =====================================================
 
   const uploadMenuImage = async (
     file: File,
@@ -649,7 +706,9 @@ export default function VendorDashboard() {
     return result.imageUrl;
   };
 
+  // =====================================================
   // ADD / EDIT MENU ITEM
+  // =====================================================
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
@@ -736,7 +795,9 @@ export default function VendorDashboard() {
     }
   };
 
+  // =====================================================
   // EDIT MENU ITEM
+  // =====================================================
 
   const handleEdit = (item: MenuItem) => {
     setEditingId(item._id);
@@ -762,7 +823,9 @@ export default function VendorDashboard() {
       ?.scrollIntoView({ behavior: "smooth" });
   };
 
+  // =====================================================
   // DELETE MENU ITEM
+  // =====================================================
 
   const handleDelete = async (item: MenuItem) => {
     const confirmed = window.confirm(
@@ -816,14 +879,28 @@ export default function VendorDashboard() {
     }
   };
 
+  // =====================================================
   // UPDATE VENDOR ORDER ITEM STATUS
+  // =====================================================
 
   const updateVendorOrderStatus = async (
     order: VendorOrder,
     item: VendorOrderItem,
     newStatus: string
   ) => {
-    if (!VENDOR_ITEM_STATUSES.includes(newStatus)) {
+    const currentStatus = getCurrentVendorStatus(
+      item.vendorStatus
+    );
+
+    const allowedStatuses =
+      getNextVendorStatuses(currentStatus);
+
+    // Client-side validation.
+    // Backend independently enforces the same rules.
+    if (!allowedStatuses.includes(newStatus)) {
+      setError(
+        `Invalid status change. Current status: ${formatStatus(currentStatus)}.`
+      );
       return;
     }
 
@@ -862,16 +939,32 @@ export default function VendorDashboard() {
         );
       }
 
+      // Use the server response as the source of truth.
+      const returnedOrder =
+        result.order as VendorOrder | undefined;
+
+      const returnedItem = returnedOrder?.items?.find(
+        (returned) =>
+          String(returned.menuItemId) === String(item.menuItemId)
+      );
+
+      const finalItemStatus =
+        returnedItem?.vendorStatus || newStatus;
+
       setOrders((previous) =>
         previous.map((previousOrder) =>
           previousOrder._id === order._id
             ? {
                 ...previousOrder,
+                status:
+                  returnedOrder?.status ||
+                  previousOrder.status,
                 items: previousOrder.items.map((previousItem) =>
-                  previousItem.menuItemId === item.menuItemId
+                  String(previousItem.menuItemId) ===
+                  String(item.menuItemId)
                     ? {
                         ...previousItem,
-                        vendorStatus: newStatus,
+                        vendorStatus: finalItemStatus,
                       }
                     : previousItem
                 ),
@@ -880,8 +973,17 @@ export default function VendorDashboard() {
         )
       );
 
+      const actionText =
+        currentStatus === "pending" &&
+        newStatus === "confirmed"
+          ? "accepted"
+          : currentStatus === "pending" &&
+              newStatus === "cancelled"
+            ? "rejected"
+            : `updated to ${formatStatus(finalItemStatus)}`;
+
       setNotice(
-        `${item.itemName} order status updated to ${formatStatus(newStatus)}.`
+        `${item.itemName} order ${actionText} successfully.`
       );
     } catch (err) {
       console.error("Vendor order update error:", err);
@@ -896,7 +998,9 @@ export default function VendorDashboard() {
     }
   };
 
+  // =====================================================
   // REFRESH DASHBOARD
+  // =====================================================
 
   const handleRefresh = () => {
     setLoading(true);
@@ -917,7 +1021,9 @@ export default function VendorDashboard() {
     void loadSubscription();
   };
 
+  // =====================================================
   // UI
+  // =====================================================
 
   return (
     <main className="min-h-screen bg-[#faf7f2]">
@@ -1046,7 +1152,7 @@ export default function VendorDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  Add, edit and manage your restaurant s pizzas.
+                  Add, edit and manage your restaurant's pizzas.
                 </p>
               </div>
 
@@ -1444,7 +1550,7 @@ export default function VendorDashboard() {
                 </h2>
 
                 <p className="mt-2 text-sm text-stone-500">
-                  View orders containing your restaurant s pizzas and
+                  View orders containing your restaurant's pizzas and
                   manage their preparation status.
                 </p>
               </div>
@@ -1528,7 +1634,6 @@ export default function VendorDashboard() {
 
                     {/* DELIVERY DETAILS */}
                     <div className="mt-5 grid gap-3 rounded-xl bg-[#fffaf3] p-4 sm:grid-cols-2">
-
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                           Delivery Date
@@ -1570,6 +1675,15 @@ export default function VendorDashboard() {
                         {order.items.map((item, index) => {
                           const itemKey = `${order._id}:${item.menuItemId}`;
 
+                          const currentStatus =
+                            getCurrentVendorStatus(item.vendorStatus);
+
+                          const allowedStatuses =
+                            getNextVendorStatuses(currentStatus);
+
+                          const isTerminal =
+                            allowedStatuses.length === 0;
+
                           return (
                             <div
                               key={`${item.menuItemId}-${index}`}
@@ -1602,8 +1716,11 @@ export default function VendorDashboard() {
 
                                 <select
                                   id={`vendor-status-${itemKey}`}
-                                  value={item.vendorStatus || "pending"}
-                                  disabled={updatingItemKey === itemKey}
+                                  value={currentStatus}
+                                  disabled={
+                                    updatingItemKey === itemKey ||
+                                    isTerminal
+                                  }
                                   onChange={(event) =>
                                     void updateVendorOrderStatus(
                                       order,
@@ -1611,11 +1728,23 @@ export default function VendorDashboard() {
                                       event.target.value
                                     )
                                   }
-                                  className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 outline-none focus:border-red-700 disabled:opacity-50 sm:max-w-xs"
+                                  className="w-full rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 outline-none focus:border-red-700 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:opacity-70 sm:max-w-xs"
                                 >
-                                  {VENDOR_ITEM_STATUSES.map((status) => (
+                                  {/* Current status remains visible. */}
+                                  <option value={currentStatus}>
+                                    {formatStatus(currentStatus)}
+                                  </option>
+
+                                  {/* Only allowed next actions are selectable. */}
+                                  {allowedStatuses.map((status) => (
                                     <option key={status} value={status}>
-                                      {formatStatus(status)}
+                                      {currentStatus === "pending" &&
+                                      status === "cancelled"
+                                        ? "Reject Order"
+                                        : currentStatus === "pending" &&
+                                            status === "confirmed"
+                                          ? "Accept Order"
+                                          : formatStatus(status)}
                                     </option>
                                   ))}
                                 </select>
@@ -1627,12 +1756,34 @@ export default function VendorDashboard() {
                                 )}
 
                                 {updatingItemKey !== itemKey && (
-                                  <span
-                                    className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(item.vendorStatus || "pending")}`}
-                                  >
-                                    {formatStatus(item.vendorStatus || "pending")}
-                                  </span>
+                                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                                    <span
+                                      className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${getStatusClass(currentStatus)}`}
+                                    >
+                                      {formatStatus(currentStatus)}
+                                    </span>
+
+                                    {currentStatus === "pending" && (
+                                      <span className="text-xs text-stone-500">
+                                        Accept or reject this order once.
+                                      </span>
+                                    )}
+
+                                    {isTerminal && (
+                                      <span className="text-xs font-medium text-stone-500">
+                                        This order item is completed and locked.
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
+
+                                {!isTerminal &&
+                                  currentStatus !== "pending" &&
+                                  updatingItemKey !== itemKey && (
+                                    <p className="mt-2 text-xs text-stone-500">
+                                      Only the next permitted status is available.
+                                    </p>
+                                  )}
                               </div>
                             </div>
                           );
