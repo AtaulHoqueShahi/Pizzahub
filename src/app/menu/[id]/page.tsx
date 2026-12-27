@@ -15,12 +15,18 @@ type Pizza = {
   ingredients?: string[];
 };
 
+type MenuItemApiResponse = {
+  success?: boolean;
+  menuItem?: unknown;
+};
+
 type PageProps = {
   params: Promise<{ id: string }>;
 };
 
 async function PizzaDetails({ params }: PageProps) {
   const { id } = await params;
+
   let response: Response;
 
   try {
@@ -28,7 +34,8 @@ async function PizzaDetails({ params }: PageProps) {
       `${API_URL}/api/menu/${encodeURIComponent(id)}`,
       { cache: "no-store" }
     );
-  } catch {
+  } catch (error) {
+    console.error("Pizza details connection failed:", error);
     return <p>Could not connect to the menu server.</p>;
   }
 
@@ -37,10 +44,60 @@ async function PizzaDetails({ params }: PageProps) {
   }
 
   if (!response.ok) {
+    console.error("Pizza details API failed:", response.status);
     return <p>Could not load pizza details.</p>;
   }
 
-  const pizza: Pizza = await response.json();
+  let data: MenuItemApiResponse;
+
+  try {
+    data = await response.json();
+  } catch (error) {
+    console.error("Invalid pizza details JSON:", error);
+    return <p>Could not process pizza details.</p>;
+  }
+
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !data.menuItem ||
+    typeof data.menuItem !== "object" ||
+    Array.isArray(data.menuItem)
+  ) {
+    console.error("Invalid pizza details response:", data);
+    return <p>Pizza details are currently unavailable.</p>;
+  }
+
+  const rawPizza = data.menuItem as Record<string, unknown>;
+
+  if (
+    typeof rawPizza._id !== "string" ||
+    typeof rawPizza.itemName !== "string" ||
+    typeof rawPizza.category !== "string" ||
+    typeof rawPizza.price !== "number" ||
+    typeof rawPizza.location !== "string"
+  ) {
+    console.error("Invalid pizza item data:", rawPizza);
+    return <p>Pizza details could not be displayed.</p>;
+  }
+
+  const pizza: Pizza = {
+    _id: rawPizza._id,
+    itemName: rawPizza.itemName,
+    category: rawPizza.category,
+    price: rawPizza.price,
+    location: rawPizza.location,
+    description:
+      typeof rawPizza.description === "string"
+        ? rawPizza.description
+        : undefined,
+    ingredients: Array.isArray(rawPizza.ingredients)
+      ? rawPizza.ingredients.filter(
+          (ingredient): ingredient is string =>
+            typeof ingredient === "string"
+        )
+      : [],
+  };
 
   return (
     <article className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
@@ -88,9 +145,9 @@ async function PizzaDetails({ params }: PageProps) {
             </h2>
 
             <ul className="mt-3 flex flex-wrap gap-2">
-              {pizza.ingredients.map((ingredient) => (
+              {pizza.ingredients.map((ingredient, index) => (
                 <li
-                  key={ingredient}
+                  key={`${ingredient}-${index}`}
                   className="rounded-full bg-orange-100 px-4 py-2 text-sm font-medium text-red-900"
                 >
                   {ingredient}

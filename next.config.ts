@@ -18,7 +18,9 @@ const nextConfig: NextConfig = {
 
   async rewrites() {
     const authBackendUrl = (
-      process.env.AUTH_BACKEND_URL || "http://localhost:5000"
+      process.env.AUTH_BACKEND_URL ||
+      process.env.NEXT_PUBLIC_SERVER_URL ||
+      "http://localhost:5000"
     ).replace(/\/$/, "");
 
     return [
