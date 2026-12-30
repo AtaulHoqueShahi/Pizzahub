@@ -125,22 +125,76 @@ function getStatusClass(status: string) {
 // GET AUTHENTICATION TOKEN
 // =====================================================
 
-async function getAuthToken(): Promise<string> {
-  const tokenResponse = await fetch("/api/auth/token", {
-    method: "GET",
-    credentials: "include",
-    cache: "no-store",
-  });
+function getJwtSubject(token: string): string | null {
+  try {
+    const payloadPart = token.split(".")[1];
 
-  const tokenData = await tokenResponse.json();
+    if (!payloadPart) return null;
 
-  if (!tokenResponse.ok || !tokenData.token) {
-    throw new Error("Unable to retrieve authentication token.");
+    const base64 = payloadPart
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const padded = base64.padEnd(
+      Math.ceil(base64.length / 4) * 4,
+      "="
+    );
+
+    const binary = window.atob(padded);
+    const bytes = Uint8Array.from(
+      binary,
+      (character) => character.charCodeAt(0)
+    );
+
+    const payload = JSON.parse(
+      new TextDecoder().decode(bytes)
+    ) as { sub?: string };
+
+    return typeof payload.sub === "string"
+      ? payload.sub
+      : null;
+  } catch {
+    return null;
   }
-
-  return tokenData.token;
 }
 
+async function getAuthToken(): Promise<string> {
+  const sessionResult = await authClient.getSession();
+
+  if (
+    sessionResult.error ||
+    !sessionResult.data?.user
+  ) {
+    throw new Error(
+      "Your session could not be verified. Please log in again."
+    );
+  }
+
+  const sessionUser = sessionResult.data.user as {
+    id: string;
+  };
+
+  const { data, error } = await authClient.token();
+
+  if (error || !data?.token) {
+    throw new Error(
+      "Unable to retrieve authentication token."
+    );
+  }
+
+  const tokenSubject = getJwtSubject(data.token);
+
+  if (
+    !tokenSubject ||
+    tokenSubject !== sessionUser.id
+  ) {
+    throw new Error(
+      "Your session and authentication token do not match. Please log out and sign in again."
+    );
+  }
+
+  return data.token;
+}
 export default function CustomerDashboard() {
   const router = useRouter();
 
