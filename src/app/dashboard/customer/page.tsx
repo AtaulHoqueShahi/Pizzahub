@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import API_URL from "../../../lib/api";
@@ -15,6 +15,7 @@ type OrderItem = {
   unitPrice: number;
   quantity: number;
   lineTotal: number;
+  vendorStatus?: string | null;
 };
 
 type Order = {
@@ -94,6 +95,35 @@ function formatStatus(status: string) {
   return status
     .replace(/_/g, " ")
     .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+// Accepted = vendor confirmed the order, including later delivery stages.
+const ACCEPTED_ORDER_STATUSES = [
+  "confirmed",
+  "preparing",
+  "ready_for_pickup",
+  "out_for_delivery",
+  "delivered",
+];
+
+// Vendor rejection is recorded per item (vendorStatus "cancelled").
+// A non-cancelled order containing a cancelled item is a partial vendor
+// rejection. Fully-cancelled orders are excluded: customer-initiated
+// cancellation is recorded identically (overall "cancelled"), so it
+// cannot be reliably counted as rejected.
+function isRejectedOrder(order: Order): boolean {
+  const status = order.status.toLowerCase();
+
+  if (status === "rejected") {
+    return true;
+  }
+
+  return (
+    status !== "cancelled" &&
+    (order.items || []).some(
+      (item) => item.vendorStatus?.toLowerCase() === "cancelled"
+    )
+  );
 }
 
 function getStatusClass(status: string) {
@@ -207,6 +237,21 @@ export default function CustomerDashboard() {
   const [cancellingOrderId, setCancellingOrderId] = useState("");
   const [cancelError, setCancelError] = useState("");
 
+  // Derived from the customer's own loaded orders; refreshes
+  // automatically after reload or cancellation state changes.
+  const statistics = useMemo(() => {
+    return {
+      total: orders.length,
+      pending: orders.filter(
+        (order) => order.status.toLowerCase() === "pending"
+      ).length,
+      accepted: orders.filter((order) =>
+        ACCEPTED_ORDER_STATUSES.includes(order.status.toLowerCase())
+      ).length,
+      rejected: orders.filter(isRejectedOrder).length,
+    };
+  }, [orders]);
+
   // =====================================================
   // LOAD CUSTOMER ORDERS
   // =====================================================
@@ -233,7 +278,7 @@ export default function CustomerDashboard() {
       const token = await getAuthToken();
 
       const response = await fetch(
-        `${API_URL}/api/orders/my`,
+        `${API_URL}/api/orders/my?limit=50`,
         {
           method: "GET",
           headers: {
@@ -437,16 +482,26 @@ export default function CustomerDashboard() {
               deliveries from one place.
             </p>
 
-            <div className="mt-7 inline-flex rounded-2xl border border-orange-200 bg-white/80 px-5 py-4">
-              <div>
-                <p className="text-sm font-medium text-stone-500">
-                  Total Orders
-                </p>
+            <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: "Total Orders", value: statistics.total },
+                { label: "Pending Orders", value: statistics.pending },
+                { label: "Accepted Orders", value: statistics.accepted },
+                { label: "Rejected Orders", value: statistics.rejected },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-2xl border border-orange-200 bg-white/80 px-5 py-4"
+                >
+                  <p className="text-sm font-medium text-stone-500">
+                    {item.label}
+                  </p>
 
-                <p className="mt-1 text-2xl font-black text-red-900">
-                  {loading ? "..." : orders.length}
-                </p>
-              </div>
+                  <p className="mt-1 text-2xl font-black text-red-900">
+                    {loading ? "..." : item.value}
+                  </p>
+                </div>
+              ))}
             </div>
           </section>
 

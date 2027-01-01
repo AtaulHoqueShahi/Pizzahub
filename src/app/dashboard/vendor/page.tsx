@@ -73,6 +73,7 @@ type VendorSubscription = {
   status?: string;
   currentPeriodEnd?: number | null;
   stripeSubscriptionId?: string;
+  cancelAtPeriodEnd?: boolean;
 };
 
 type SubscriptionResponse = {
@@ -304,6 +305,9 @@ export default function VendorDashboard() {
   const [isPremium, setIsPremium] = useState(false);
   const [subscriptionLoading, setSubscriptionLoading] = useState(true);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [cancellingSubscription, setCancellingSubscription] =
+    useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [subscriptionError, setSubscriptionError] = useState("");
 
   // =====================================================
@@ -504,6 +508,74 @@ export default function VendorDashboard() {
       );
 
       setCheckoutLoading(false);
+    }
+  };
+
+  // =====================================================
+  // SCHEDULE SUBSCRIPTION CANCELLATION (PERIOD END)
+  // =====================================================
+
+  const handleCancelSubscription = async () => {
+    try {
+      setCancellingSubscription(true);
+      setSubscriptionError("");
+      setNotice("");
+
+      const token = await getVendorToken();
+
+      const response = await fetch(
+        `${API_URL}/api/vendor/subscription/cancel`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+
+      const result: SubscriptionResponse = await response.json();
+
+      if (response.status === 409) {
+        // Cancellation was already scheduled (here or at Stripe).
+        if (result.subscription) {
+          setSubscription(result.subscription);
+        }
+        setShowCancelConfirm(false);
+        setNotice(
+          result.message ||
+            "Cancellation is already scheduled for the end of the current period."
+        );
+        void loadSubscription();
+        return;
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to schedule subscription cancellation."
+        );
+      }
+
+      if (result.subscription) {
+        setSubscription(result.subscription);
+      }
+
+      setShowCancelConfirm(false);
+      setNotice(
+        "Cancellation scheduled. Premium remains active until the end of the current billing period."
+      );
+      void loadSubscription();
+    } catch (err) {
+      console.error("Subscription cancellation error:", err);
+
+      setSubscriptionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to schedule subscription cancellation."
+      );
+    } finally {
+      setCancellingSubscription(false);
     }
   };
 
@@ -2121,6 +2193,66 @@ export default function VendorDashboard() {
                     <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
                       Premium features are enabled for your account.
                     </p>
+
+                    {subscription?.cancelAtPeriodEnd ? (
+                      <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                        Cancellation scheduled: Premium remains active
+                        until{" "}
+                        {subscription.currentPeriodEnd
+                          ? formatSubscriptionDate(
+                              subscription.currentPeriodEnd
+                            )
+                          : "the end of the current billing period"}
+                        , then your plan returns to Free.
+                      </p>
+                    ) : showCancelConfirm ? (
+                      <div className="mt-4 rounded-lg border border-red-200 bg-white p-4 dark:border-red-900/60 dark:bg-slate-900">
+                        <p className="text-sm font-semibold text-red-900 dark:text-red-300">
+                          Cancel Premium subscription?
+                        </p>
+                        <p className="mt-1 text-sm leading-6 text-stone-600 dark:text-slate-300">
+                          Your Premium access will continue until{" "}
+                          {subscription?.currentPeriodEnd
+                            ? formatSubscriptionDate(
+                                subscription.currentPeriodEnd
+                              )
+                            : "the end of the current billing period"}
+                          . You will not be charged again, and no refund
+                          is issued for the current period.
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCancelSubscription()
+                            }
+                            disabled={cancellingSubscription}
+                            className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {cancellingSubscription
+                              ? "Scheduling..."
+                              : "Confirm Cancellation"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowCancelConfirm(false)}
+                            disabled={cancellingSubscription}
+                            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            Keep Premium
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowCancelConfirm(true)}
+                        disabled={cancellingSubscription}
+                        className="mt-3 rounded-lg border border-red-300 px-4 py-2 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
+                      >
+                        Cancel Subscription
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
